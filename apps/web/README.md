@@ -19,6 +19,7 @@ Copy `.env.example` to `.env.local`. The example values work unchanged against t
 | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Firebase project id (`demo-template-studio` locally). |
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase web app id. Optional locally. |
 | `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR` | Auth emulator URL, `http://127.0.0.1:9619` locally. Leave empty in production. |
+| `NEXT_PUBLIC_APPLE_SIGN_IN` | `true` shows "Continue with Apple". Set it once the Apple provider has its Services ID, Team ID and key in Firebase. Always shown against the emulator. |
 
 ## Run
 
@@ -53,5 +54,5 @@ npm run build -w @template/web
 
 1. Create a Vercel project from this repo with **Root Directory** `apps/web`. Vercel detects Next.js and installs the npm workspace from the repo root.
 2. Set the `NEXT_PUBLIC_*` variables above for the real Firebase project and the deployed API URL. Leave `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR` unset.
-3. In Firebase Auth, enable Google, Apple and Email/Password, and add the Vercel domain to **Authorized domains**.
+3. In Firebase Auth, enable Google and Email/Password (and Apple, with `NEXT_PUBLIC_APPLE_SIGN_IN=true`), and add the Vercel domain to **Authorized domains**.
 4. Make sure the API allows the web app's origin (CORS) and accepts its URL as a checkout `returnUrl`.

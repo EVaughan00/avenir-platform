@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Field, Loading, Notice } from "@/components/ui";
 import { brand } from "@/lib/brand";
-import { firebaseConfigured } from "@/lib/env";
+import { appleSignIn, firebaseConfigured } from "@/lib/env";
 import { firebaseAuth } from "@/lib/firebase";
 import { useSession } from "@/lib/session";
 
@@ -90,9 +90,11 @@ export default function SignInPage() {
               <Button variant="secondary" size="lg" className="w-full" disabled={working} onClick={() => popup(new GoogleAuthProvider())}>
                 <GoogleLogo /> Continue with Google
               </Button>
-              <Button variant="secondary" size="lg" className="w-full" disabled={working} onClick={() => popup(new OAuthProvider("apple.com"))}>
-                <AppleLogo /> Continue with Apple
-              </Button>
+              {appleSignIn && (
+                <Button variant="secondary" size="lg" className="w-full" disabled={working} onClick={() => popup(new OAuthProvider("apple.com"))}>
+                  <AppleLogo /> Continue with Apple
+                </Button>
+              )}
             </div>
 
             <div className="flex items-center gap-3 text-xs text-muted">

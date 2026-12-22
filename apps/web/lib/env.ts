@@ -13,5 +13,8 @@ export const firebaseConfig = {
 
 export const authEmulator = env(process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR);
 
+/** Apple needs an Apple Developer Services ID and key set in Firebase, so it is opt-in. The emulator fakes it. */
+export const appleSignIn = Boolean(authEmulator) || env(process.env.NEXT_PUBLIC_APPLE_SIGN_IN) === "true";
+
 /** Sign-in needs a Firebase API key and project id. The emulator accepts any API key. */
 export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
