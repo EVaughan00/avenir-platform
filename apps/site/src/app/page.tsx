@@ -84,21 +84,11 @@ function Problem() {
   return (
     <section id="problem" className="section border-t border-line bg-surface" aria-labelledby="problem-title">
       <div className="wrap">
-        <div className="grid gap-14 lg:grid-cols-[1fr_1.05fr] lg:gap-20">
-          <div>
-            <SectionHeading id="problem-title" eyebrow={p.eyebrow} title={p.title}>
-              {p.body}
-            </SectionHeading>
-            <dl className="mt-10 space-y-5">
-              {p.costs.map((c) => (
-                <div key={c.title} className="border-l-2 border-primary pl-5">
-                  <dt className="font-semibold">{c.title}</dt>
-                  <dd className="mt-1 leading-relaxed text-muted">{c.body}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-          <div className="self-center rounded-[1.25rem] bg-background p-6 ring-1 ring-line sm:p-8">
+        <div className="grid items-center gap-12 lg:grid-cols-[1fr_1.05fr] lg:gap-20">
+          <SectionHeading id="problem-title" eyebrow={p.eyebrow} title={p.title}>
+            {p.body}
+          </SectionHeading>
+          <div className="rounded-[1.25rem] bg-background p-6 ring-1 ring-line sm:p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">{p.toolsLabel}</p>
             <ul className="mt-5 flex flex-wrap gap-2.5">
               {p.tools.map((t, i) => (
@@ -143,7 +133,7 @@ function Problem() {
             })}
           </ul>
         </div>
-        <p className="mt-16 max-w-4xl font-display text-[clamp(1.6rem,3.4vw,2.6rem)] font-bold leading-tight tracking-tight md:mt-24">
+        <p className="mt-14 max-w-4xl font-display text-[clamp(1.6rem,3.4vw,2.6rem)] font-bold leading-tight tracking-tight md:mt-20">
           {p.promise[0]} <span className="text-primary">{p.promise[1]}</span>
         </p>
       </div>

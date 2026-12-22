@@ -89,7 +89,7 @@ export const content = {
   problem: {
     eyebrow: "The problem",
     title: "Too many tools for two jobs.",
-    body: "It's common for a small business to juggle six to ten platforms: a website builder, booking, payments, texting, email marketing, a CRM, reviews, forms. Strip it back and they do two jobs: your experience and your communication.",
+    body: "It's common for a small business to pay for six to ten platforms that don't talk to each other. Underneath, they do two jobs: your experience and your communication.",
     tools: ["Website builder", "Booking", "Payments", "Texting", "Email marketing", "CRM", "Reviews", "Forms", "Spreadsheets"],
     toolsLabel: "The usual stack",
     result: [
@@ -97,11 +97,6 @@ export const content = {
       { title: "Your communication", detail: "How you stay in touch: CRM, texting, calls, follow-up, AI replies" },
     ],
     resultLabel: "With Avenir",
-    costs: [
-      { title: "Cheap per tool", body: "Each white-label subscription looks small on its own." },
-      { title: "Expensive in total", body: "Stack them to centralize and the monthly bill keeps climbing." },
-      { title: "Costly in between", body: "Tools that don't talk to each other leave you copying data and chasing follow-ups by hand. And none of them fit how you work." },
-    ],
     options: {
       label: "Your options",
       items: [
