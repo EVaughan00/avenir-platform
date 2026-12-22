@@ -1,11 +1,11 @@
 # API contract (v1)
 
-The web app, the marketing site and both mobile apps talk only to this API. The API talks to RepFlow (clients, bookings, offerings, payments, SMS) and to Firestore (account links).
+The web app, the marketing site and both mobile apps talk only to this API. The API talks to RepFlow (clients, bookings, offerings, payments, SMS) and to Firestore (account links and blog posts).
 
 - Base URL locally: `http://localhost:8810` (Android emulator: `http://10.0.2.2:8810`).
 - JSON in and out, camelCase fields, ISO 8601 timestamps with offset.
 - Signed-in routes take `Authorization: Bearer <Firebase ID token>`.
-- Errors: `{ "error": { "code": "not_found", "message": "Human readable" } }` with a matching HTTP status. Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `upstream_error`, `unavailable` (the deployment's RepFlow connection is not set up: no app key, in which case only health and leads work, or RepFlow refused the key or location), `internal` (an unexpected failure, status 500).
+- Errors: `{ "error": { "code": "not_found", "message": "Human readable" } }` with a matching HTTP status. Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `upstream_error`, `unavailable` (the deployment's RepFlow connection is not set up: no app key, in which case only health, leads and the blog work, or RepFlow refused the key or location), `internal` (an unexpected failure, status 500).
 - Roles come from the Firebase custom claim `role`: `admin` or absent (client).
 
 ## Types
@@ -59,6 +59,32 @@ type Booking = {
   status: "booked" | "cancelled"
 }
 
+type BlogPostSummary = {
+  id: string
+  slug: string                   // lowercase letters, numbers and single hyphens; unique
+  title: string
+  excerpt: string
+  coverImageUrl: string | null   // a full http(s) URL
+  authorName: string
+  tags: string[]
+  publishedAt: string | null     // set on the first publish; null only in admin routes
+  updatedAt: string
+}
+
+type BlogPost = BlogPostSummary & {
+  contentHtml: string            // sanitized
+  metaTitle: string              // the title when not set
+  metaDescription: string        // the excerpt when not set
+}
+
+type AdminBlogPostSummary = BlogPostSummary & { status: "draft" | "published"; createdAt: string }
+
+type AdminBlogPost = AdminBlogPostSummary & {
+  contentHtml: string            // sanitized
+  metaTitle: string | null
+  metaDescription: string | null
+}
+
 type Me = { uid: string; email: string | null; displayName: string | null; role: "admin" | "client"; client: Client | null }
 ```
 
@@ -70,6 +96,8 @@ type Me = { uid: string; email: string | null; displayName: string | null; role:
 | GET | `/v1/business` | | `Business` |
 | GET | `/v1/offerings` | | `{ offerings: Offering[] }` |
 | GET | `/v1/schedule` | `from`, `to` (YYYY-MM-DD, both inclusive, at most 31 days apart; default today to 7 days ahead) | `{ sessions: Session[] }` |
+| GET | `/v1/blog` | `limit` (1 to 50, default 20), `cursor` (the last page's `nextCursor`) | `{ posts: BlogPostSummary[], nextCursor: string \| null }`, newest first |
+| GET | `/v1/blog/:slug` | | `BlogPost` (`404 not_found` for a draft) |
 | POST | `/v1/leads` | `{ firstName, lastName?, email?, phone?, source, fields?: {label, value}[] }`; needs email or phone | `202 { received: true }` |
 
 `/v1/leads` is what the landing page's forms call, from the site's server. It requires the header `X-Lead-Secret: <LEAD_INTAKE_SECRET>` and answers 401 without it, so only the site can create leads. The API forwards it to RepFlow's lead webhook, so RepFlow owns follow-up (SMS, email, campaigns). The response is the same whether or not the person is already a client, so the public form does not reveal who is.
@@ -86,7 +114,7 @@ type Me = { uid: string; email: string | null; displayName: string | null; role:
 
 `GET /v1/me` links the Firebase account to a RepFlow client the first time it is called, and again if the linked client is gone from RepFlow: it opens a RepFlow server session for the account's email, which finds that client or creates a lead (lead source `RepFlow: Branded App`) named from the Firebase display name. It does this only when the account's email is verified (`email_verified` in the ID token; always true for Google and Apple). The link is stored at `users/{uid}`.
 
-`client` is `null` when the account has no email, when its email is not verified, when several RepFlow clients share the email, or for an admin with no client record. The other signed-in routes then return `400 bad_request` with a message saying which.
+`client` is `null` when the account has no email, when its email is not verified, when several RepFlow clients share the email, or for an admin with no client record. The other signed-in routes then return `400 bad_request` with a message saying which. An admin also gets `null` while RepFlow cannot answer, so the admin area still opens.
 
 ## Admin routes (`role: admin`)
 
@@ -96,6 +124,31 @@ type Me = { uid: string; email: string | null; displayName: string | null; role:
 | GET | `/v1/admin/clients/:id` | | `{ client: Client, bookings: Booking[] }` |
 | GET | `/v1/admin/schedule` | `from`, `to` | `{ sessions: (Session & { attendees: { clientId, name }[] })[] }` |
 | POST | `/v1/admin/clients/:id/sms` | `{ body }` | `202 { queued: true }` |
+| GET | `/v1/admin/blog` | | `{ posts: AdminBlogPostSummary[] }`, last edited first |
+| POST | `/v1/admin/blog` | A post (below) | `201 AdminBlogPost`, a draft |
+| GET | `/v1/admin/blog/:id` | | `AdminBlogPost` |
+| PATCH | `/v1/admin/blog/:id` | `updatedAt`, and any of the post's fields | `AdminBlogPost`; the status stays as it is |
+| DELETE | `/v1/admin/blog/:id` | | `204` |
+| POST | `/v1/admin/blog/:id/publish`, `/v1/admin/blog/:id/unpublish` | `updatedAt` | `AdminBlogPost` |
+
+## Blog
+
+A post is written as:
+
+| Field | Rules |
+|---|---|
+| `title` | Required, up to 200 characters |
+| `contentHtml` | Required (may be empty), up to 500,000 characters, and 900,000 bytes once sanitized |
+| `authorName` | Required, up to 120 characters |
+| `slug` | Up to 100 characters. Without one, a new post gets one from its title, suffixed `-2`, `-3` until free. A slug in use returns `409 conflict` |
+| `excerpt` | Up to 500 characters |
+| `coverImageUrl` | A full http(s) URL, or `null` |
+| `tags` | Up to 20, each up to 50 characters |
+| `metaTitle`, `metaDescription` | SEO overrides, up to 200 and 500 characters, or `null` |
+
+The API sanitizes the HTML on every write. It keeps headings, paragraphs, lists, links (with `rel="noopener"`), bold, italic, underline, strikethrough, quotes, code, tables, rules and images with captions. URLs can be http, https, mailto (links only) or relative; a relative URL is a path on the marketing site.
+
+`updatedAt` is the post's value as last read. If the post has changed since, the route returns `409 conflict` and changes nothing.
 
 ## Payments
 

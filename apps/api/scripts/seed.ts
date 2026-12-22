@@ -1,12 +1,15 @@
 /**
- * Creates the demo accounts in the Firebase emulators and links the client account to its RepFlow client. Idempotent.
+ * Creates the demo accounts in the Firebase emulators, links the client account to its RepFlow client, and fills the
+ * blog from seed/blog with a couple of posts published. Idempotent.
  *   npm run seed
  * Needs the emulators and the RepFlow mock running.
  */
 import { FieldValue } from "firebase-admin/firestore";
 import { env } from "../src/config/env.js";
 import { auth, db } from "../src/lib/firebase.js";
+import { setPostStatus } from "../src/posts.js";
 import { repflow } from "../src/repflow/index.js";
+import { createSeedPosts } from "./seed-posts.js";
 
 const PASSWORD = "template-123";
 const ACCOUNTS = [
@@ -35,6 +38,11 @@ for (const account of ACCOUNTS) {
   } else {
     console.log(`${account.email} (${user.uid}) role=${account.role}`);
   }
+}
+
+for (const { id, slug, updatedAt } of (await createSeedPosts()).slice(0, 2)) {
+  await setPostStatus(id, "published", updatedAt);
+  console.log(`published ${slug}`);
 }
 console.log(`Seeded ${FIREBASE_PROJECT_ID}. Password for both accounts: ${PASSWORD}`);
 process.exit(0);

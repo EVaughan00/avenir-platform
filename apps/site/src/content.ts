@@ -6,6 +6,24 @@
 /** A team member. `photo` is a path under public/ (e.g. "/team/evan-vaughan.jpg"); without one the page shows initials. */
 export type Person = { name: string; role: string; years: number; linkedin: string; photo?: string };
 
+/** A client logo under public/. `displayHeight` (px) balances the logos optically: a wide wordmark needs less height than a stacked crest. */
+export type Client = {
+  name: string;
+  src: string;
+  width: number;
+  height: number;
+  displayHeight: number;
+  /** The slug of the client's case study. The logo links to it once that post is published. */
+  caseStudy?: string;
+};
+
+const clients: Client[] = [
+  { name: "Unbound Training", src: "/clients/unbound-training.png", width: 360, height: 242, displayHeight: 78, caseStudy: "case-study-unbound-training" },
+  { name: "F45 Training Arvada Ridge", src: "/clients/f45-training.svg", width: 163, height: 50, displayHeight: 44, caseStudy: "case-study-f45-training-arvada-ridge" },
+  { name: "Nurture Skin & Body", src: "/clients/nurture-skin-body.png", width: 360, height: 265, displayHeight: 82, caseStudy: "case-study-nurture-skin-and-body" },
+  { name: "Silas", src: "/clients/silas.svg", width: 400, height: 300, displayHeight: 84, caseStudy: "case-study-silas" },
+];
+
 const people: Person[] = [
   { name: "Evan Vaughan", role: "Senior AI and platform engineer", years: 8, linkedin: "https://www.linkedin.com/in/evm-vaughan/", photo: "/team/evan-vaughan.jpg" },
   { name: "Michael Samon", role: "Senior AI and platform engineer", years: 8, linkedin: "https://www.linkedin.com/in/msamon/", photo: "/team/michael-samon.jpg" },
@@ -27,6 +45,7 @@ export const content = {
     { href: "/#team", label: "Team" },
     { href: "/#what-you-get", label: "What you get" },
     { href: "/#faq", label: "FAQ" },
+    { href: "/blog", label: "Blog" },
   ],
 
   cta: "Start a project",
@@ -63,13 +82,8 @@ export const content = {
 
   clients: {
     title: "Running on Avenir",
-    // displayHeight (px) balances the logos optically: a wide wordmark needs less height than a stacked crest.
-    items: [
-      { name: "Unbound Training", src: "/clients/unbound-training.png", width: 360, height: 242, displayHeight: 78 },
-      { name: "F45 Training Arvada Ridge", src: "/clients/f45-training.svg", width: 163, height: 50, displayHeight: 44 },
-      { name: "Nurture Skin & Body", src: "/clients/nurture-skin-body.png", width: 360, height: 265, displayHeight: 82 },
-      { name: "Silas", src: "/clients/silas.svg", width: 400, height: 300, displayHeight: 84 },
-    ],
+    caseStudyLabel: "Case study",
+    items: clients,
   },
 
   problem: {
@@ -206,6 +220,15 @@ export const content = {
       badEmail: "Please check your email address.",
       badPhone: "Please check your phone number, or leave it blank.",
     },
+  },
+
+  blog: {
+    title: "Blog",
+    body: "Case studies from our clients, honest comparisons with the tools you may be using, and notes on running a service business on software built for it.",
+    empty: "No posts yet. Check back soon.",
+    tagsLabel: "Tags",
+    /** Post dates show in this time zone. */
+    timeZone: "America/Denver",
   },
 
   footer: {

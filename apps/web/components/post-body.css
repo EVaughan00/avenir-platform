@@ -1,0 +1,18 @@
+/* BlockNote in the brand's colors. Loaded with the editor only. */
+.post-body .bn-root,
+.post-body.bn-root {
+  --bn-font-family: var(--font-sans);
+  --bn-colors-editor-text: var(--color-ink);
+  --bn-colors-editor-background: transparent;
+  --bn-colors-menu-text: var(--color-ink);
+  --bn-colors-selected-background: var(--color-primary);
+  --bn-colors-selected-text: var(--color-on-primary);
+  --bn-colors-hovered-background: var(--color-tint);
+}
+.post-body .bn-editor { min-height: 20rem; padding-inline: 3rem; }
+/* A section heading, smaller than the title. BlockNote gives no data-level to the default level. */
+.post-body [data-content-type="heading"]:not([data-level]) { --level: 1.625em; }
+.post-body .bn-editor a { color: var(--color-primary); }
+@media (max-width: 640px) {
+  .post-body .bn-editor { padding-inline: 0; }
+}

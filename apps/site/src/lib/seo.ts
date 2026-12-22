@@ -1,6 +1,10 @@
 import { content } from "@/content";
+import type { Post, PostSummary } from "@/lib/blog";
 import { brand } from "@/lib/brand";
-import { siteUrl } from "@/lib/env";
+import { shareImage, siteUrl } from "@/lib/env";
+
+/** JSON for a script tag; "<" is escaped so the copy can never close it. */
+export const jsonLdHtml = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c");
 
 const { meta, problem, howItWorks, team, whatYouGet, contact, faq } = content;
 
@@ -49,8 +53,29 @@ export const jsonLd = {
   ],
 };
 
-/** The llms.txt summary (llmstxt.org format), built from the same copy as the page. */
-export function llmsTxt(): string {
+/** schema.org BlogPosting for a post's page. A post signed with the brand's name is by the organization. */
+export function postJsonLd(post: Post) {
+  const url = `${siteUrl}/blog/${post.slug}`;
+  const organization = { "@id": `${siteUrl}/#organization` };
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "@id": `${url}#post`,
+    headline: post.title,
+    description: post.metaDescription,
+    image: post.coverImageUrl ?? shareImage,
+    datePublished: post.publishedAt,
+    dateModified: post.updatedAt,
+    author: post.authorName === brand.name ? organization : { "@type": "Person", name: post.authorName },
+    publisher: organization,
+    keywords: post.tags,
+    mainEntityOfPage: url,
+    url,
+  };
+}
+
+/** The llms.txt summary (llmstxt.org format), built from the same copy as the page and the blog's published posts. */
+export function llmsTxt(posts: PostSummary[]): string {
   return [
     `# ${meta.product}`,
     "",
@@ -94,6 +119,7 @@ export function llmsTxt(): string {
     "",
     ...faq.items.map((f) => `- ${f.q} ${f.a}`),
     "",
+    ...(posts.length ? ["## Blog", "", ...posts.map((p) => `- [${p.title}](${siteUrl}/blog/${p.slug})${p.excerpt && `: ${p.excerpt}`}`), ""] : []),
     "## Contact",
     "",
     `- Email: ${contact.email}`,

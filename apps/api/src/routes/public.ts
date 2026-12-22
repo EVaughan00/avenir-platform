@@ -5,6 +5,7 @@ import { appReturnUrl } from "../checkout-return.js";
 import { env } from "../config/env.js";
 import { badRequest, unauthenticated } from "../lib/errors.js";
 import { parseBody } from "../lib/validate.js";
+import { publishedPost, publishedPosts } from "../posts.js";
 import { repflow } from "../repflow/index.js";
 import { scheduleRange } from "./schedule-range.js";
 
@@ -34,6 +35,12 @@ export const publicRoutes = new Hono()
     const { from, to } = await scheduleRange(c);
     return c.json({ sessions: await repflow().schedule(from, to) });
   })
+  .get("/blog", async (c) => {
+    const limit = Number(c.req.query("limit") ?? 20);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw badRequest("limit must be from 1 to 50");
+    return c.json(await publishedPosts({ limit, cursor: c.req.query("cursor") }));
+  })
+  .get("/blog/:slug", async (c) => c.json(await publishedPost(c.req.param("slug"))))
   .post("/leads", async (c) => {
     if (!isLeadIntake(c.req.header("X-Lead-Secret"))) throw unauthenticated("Leads are accepted from the site's form only");
     await repflow().submitLead(await parseBody(c, LeadSchema));

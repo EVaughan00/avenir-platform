@@ -41,10 +41,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus("loading");
     try {
       // GET /v1/me links the account to a RepFlow client on first call.
-      const [m, b] = await Promise.all([api<Me>("/v1/me"), api<Business>("/v1/business")]);
+      const [m, b] = await Promise.all([api<Me>("/v1/me"), api<Business>("/v1/business").catch((error: unknown) => ({ error }))]);
       if (current !== seq.current) return;
+      // Without RepFlow an admin can still write the blog; a client has nothing to do.
+      if ("error" in b && m.role !== "admin") throw b.error;
       setMe(m);
-      setBusiness(b);
+      setBusiness("error" in b ? null : b);
       setError(null);
       setStatus("ready");
     } catch (err) {

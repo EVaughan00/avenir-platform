@@ -18,6 +18,7 @@ const clientNav: NavItem[] = [
 const adminNav: NavItem[] = [
   { href: "/admin", label: "Clients", matches: (p) => p === "/admin" || p.startsWith("/admin/clients") },
   { href: "/admin/schedule", label: "Roster", matches: (p) => p.startsWith("/admin/schedule") },
+  { href: "/admin/blog", label: "Blog", matches: (p) => p.startsWith("/admin/blog") },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -34,13 +35,14 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-sm text-on-primary">{brand.name.charAt(0)}</span>
             <span className="truncate">{brand.name}</span>
           </Link>
+          {/* The nav scrolls sideways, which clips anything outside it, so its links draw their focus ring inside. */}
           <nav className="order-last -mx-3 flex w-[calc(100%+1.5rem)] gap-1 overflow-x-auto pb-2 sm:order-none sm:mx-0 sm:w-auto sm:flex-1 sm:pb-0">
             {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={item.matches(pathname) ? "page" : undefined}
-                className={cx("rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition", item.matches(pathname) ? "bg-tint text-ink" : "text-muted hover:text-ink")}
+                className={cx("rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition focus-visible:-outline-offset-2", item.matches(pathname) ? "bg-tint text-ink" : "text-muted hover:text-ink")}
               >
                 {item.label}
               </Link>

@@ -20,3 +20,15 @@ Demo clients:
 | Dana Brooks | An expired Intro Week | inactive |
 
 Restarting the mock resets bookings, purchases and new clients. `npm run seed` (in `apps/api`) creates the matching Firebase emulator accounts, `admin@template.test` (admin) and `client@template.test`, both with password `template-123`, and links the client account to Jordan.
+
+## Blog posts
+
+Each `blog/*.md` file is a post: YAML front matter, then the Markdown body. `npm run seed` loads them into the Firestore emulator and publishes the first two; `npm run blog:load` creates them as drafts in the emulator or a real project (`apps/api/README.md`).
+
+| Front matter | Rules |
+|---|---|
+| `title`, `slug`, `author_name` | Required |
+| `excerpt`, `tags`, `meta_title`, `meta_description` | Optional |
+| `cover_image_url` | Optional, a full http(s) URL |
+
+A post's publish date is when it is first published, not a date in the file.

@@ -9,12 +9,14 @@ cp apps/api/.env.example apps/api/.env     # works as is
 npm run emulators                          # Firebase Auth 9619, Firestore 8406, UI 4326
 npm run dev:repflow                        # RepFlow mock on 8811
 npm run dev:api                            # http://localhost:8810
-npm run seed                               # demo accounts (needs the emulators and the mock)
+npm run seed                               # demo accounts and blog posts (needs the emulators and the mock)
 ```
 
-The seed creates `admin@template.test` (admin) and `client@template.test` (linked to the mock's client Jordan Rivera, who holds a class pack and a coaching session), both with password `template-123`. Rerunning it is safe. The mock resets its data when it restarts; rerun the seed afterwards.
+The seed creates `admin@template.test` (admin) and `client@template.test` (linked to the mock's client Jordan Rivera, who holds a class pack and a coaching session), both with password `template-123`. Rerunning it is safe. It also creates the posts in `seed/blog` that the blog does not have yet and publishes the first two. The mock resets its data when it restarts; rerun the seed afterwards.
 
 `npm run admin:grant -- --email someone@example.com [--revoke]` sets or removes the `role: "admin"` custom claim. The person's apps see it after their ID token refreshes.
+
+`npm run blog:load -- [--project <firebase project id>] [--dry-run]` converts the Markdown posts in `seed/blog` to HTML, creates them as drafts and skips slugs the blog already has. It never publishes. Without `--project` it writes to the Firestore emulator. With one, it signs in with `FIREBASE_SERVICE_ACCOUNT`, or with Google application default credentials (`gcloud auth application-default login`) when that is unset.
 
 ```bash
 npm run typecheck -w @template/api
@@ -50,7 +52,7 @@ The API holds no payment keys. Each studio connects its payment processor in Rep
 
 ### Running without a server key
 
-RepFlow server keys need RepFlow PR #19. Until a RepFlow has them, deploy without `REPFLOW_APP_KEY`. The API boots and serves `GET /v1/health`, `POST /v1/leads` and `GET /v1/checkout/return`; every route that needs RepFlow's booking API, `GET /v1/me` included, answers `503` with code `unavailable` and a message naming `REPFLOW_APP_KEY`. A `REPFLOW_APP_KEY` that is set must still start with `rfk_`.
+RepFlow server keys need RepFlow PR #19. Until a RepFlow has them, deploy without `REPFLOW_APP_KEY`. The API boots and serves `GET /v1/health`, `POST /v1/leads`, `GET /v1/checkout/return` and the blog; every route that needs RepFlow's booking API, `GET /v1/me` for clients included, answers `503` with code `unavailable` and a message naming `REPFLOW_APP_KEY`. A `REPFLOW_APP_KEY` that is set must still start with `rfk_`.
 
 ## Layout
 
@@ -60,6 +62,7 @@ RepFlow server keys need RepFlow PR #19. Until a RepFlow has them, deploy withou
 | `src/config/env.ts` | Environment, validated with zod. |
 | `src/middleware/auth.ts` | Firebase ID token verification and the admin guard. |
 | `src/accounts.ts` | Links a Firebase account to its RepFlow client (`users/{uid}.repflowClientId`). |
+| `src/posts.ts` | The blog's posts in Firestore: slugs, drafts and publishing. `src/lib/html.ts` sanitizes their HTML. |
 | `src/repflow/client.ts` | The RepFlow client: booking API calls, server sessions and the access token cache (`tokens.ts`). |
 | `src/repflow/map.ts`, `session-id.ts`, `errors.ts` | RepFlow shapes to API types, the opaque session ids, RepFlow error codes to API errors. |
 | `src/routes/` | Public, signed-in, admin and dev routes. |

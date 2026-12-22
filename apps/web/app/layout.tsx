@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: brand.tagline,
 };
 
-export const viewport: Viewport = { themeColor: brand.colors.background };
+export const viewport: Viewport = { themeColor: brand.colors.background, interactiveWidget: "resizes-content" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

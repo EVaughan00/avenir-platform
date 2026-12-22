@@ -3,14 +3,16 @@ import type { ReactNode } from "react";
 import { ContactForm } from "@/components/ContactForm";
 import { LogoMarquee } from "@/components/LogoMarquee";
 import { content, type Person } from "@/content";
+import { listPosts } from "@/lib/blog";
 import { basePath } from "@/lib/env";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const posts = await listPosts();
   return (
     <>
       <Hero />
       <Problem />
-      <LogoMarquee />
+      <LogoMarquee publishedSlugs={posts.map((p) => p.slug)} />
       <HowItWorks />
       <Team />
       <WhatYouGet />

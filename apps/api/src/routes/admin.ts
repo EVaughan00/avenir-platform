@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseBody } from "../lib/validate.js";
 import type { AppEnv } from "../middleware/auth.js";
 import { repflow } from "../repflow/index.js";
+import { adminBlogRoutes } from "./admin-blog.js";
 import { upcomingFirst } from "./me.js";
 import { scheduleRange } from "./schedule-range.js";
 
@@ -23,4 +24,5 @@ export const adminRoutes = new Hono<AppEnv>()
     const { body } = await parseBody(c, z.object({ body: z.string().trim().min(1).max(1600) }));
     await repflow().sendSms(c.req.param("id"), body);
     return c.json({ queued: true }, 202);
-  });
+  })
+  .route("/blog", adminBlogRoutes);

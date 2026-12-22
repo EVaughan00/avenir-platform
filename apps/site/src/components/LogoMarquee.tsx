@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { content } from "@/content";
 import { basePath } from "@/lib/env";
@@ -10,9 +11,10 @@ const REPEAT = 4;
 
 /**
  * Client logos scrolling in a loop. The first copy of each logo is the accessible one; the copies that make the loop
- * seamless are hidden from assistive tech. Hovering or the pause button stops it, and reduced motion shows a static row.
+ * seamless are hidden from assistive tech and the tab order. A logo links to its client's case study when that post is
+ * among `publishedSlugs`. Hovering or the pause button stops it, and reduced motion shows a static row.
  */
-export function LogoMarquee() {
+export function LogoMarquee({ publishedSlugs }: { publishedSlugs: string[] }) {
   const { clients } = content;
   const [paused, setPaused] = useState(false);
 
@@ -42,23 +44,34 @@ export function LogoMarquee() {
               {Array.from({ length: REPEAT }, (_, rep) =>
                 clients.items.map((c) => {
                   const copy = half > 0 || rep > 0;
+                  const linked = c.caseStudy && publishedSlugs.includes(c.caseStudy);
+                  const logo = (
+                    <figure className={`flex h-40 w-56 flex-col items-center justify-center gap-3 rounded-2xl bg-background px-6 ring-1 ring-line${linked ? " transition hover:ring-primary" : ""}`}>
+                      <Image
+                        src={`${basePath}${c.src}`}
+                        alt={copy || linked ? "" : `${c.name} logo`}
+                        width={c.width}
+                        height={c.height}
+                        unoptimized={c.src.endsWith(".svg")}
+                        style={{ height: c.displayHeight }}
+                        className="w-auto max-w-44 object-contain"
+                      />
+                      {/* The link's label or the logo's alt text already names the client. */}
+                      <figcaption aria-hidden className="text-center text-xs font-medium text-muted">
+                        {c.name}
+                        {linked && <span className="block text-primary">{clients.caseStudyLabel}</span>}
+                      </figcaption>
+                    </figure>
+                  );
                   return (
                     <li key={`${rep}-${c.name}`} className={copy ? "marquee-repeat" : undefined} aria-hidden={(copy && half === 0) || undefined}>
-                      <figure className="flex h-40 w-56 flex-col items-center justify-center gap-3 rounded-2xl bg-background px-6 ring-1 ring-line">
-                        <Image
-                          src={`${basePath}${c.src}`}
-                          alt={copy ? "" : `${c.name} logo`}
-                          width={c.width}
-                          height={c.height}
-                          unoptimized={c.src.endsWith(".svg")}
-                          style={{ height: c.displayHeight }}
-                          className="w-auto max-w-44 object-contain"
-                        />
-                        {/* The logo's alt text already names the client. */}
-                        <figcaption aria-hidden className="text-xs font-medium text-muted">
-                          {c.name}
-                        </figcaption>
-                      </figure>
+                      {linked ? (
+                        <Link href={`/blog/${c.caseStudy}`} aria-label={`${c.name}: ${clients.caseStudyLabel}`} tabIndex={copy ? -1 : undefined} className="block rounded-2xl focus-visible:-outline-offset-2">
+                          {logo}
+                        </Link>
+                      ) : (
+                        logo
+                      )}
                     </li>
                   );
                 }),

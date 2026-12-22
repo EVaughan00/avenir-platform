@@ -68,7 +68,7 @@ const EnvSchema = z
     REPFLOW_LOCATION: z.string().trim().min(1),
     /**
      * A RepFlow booking API server key (`app_kind: server`), sent as `X-RepFlow-Key`. Optional so the API can run
-     * against a RepFlow without server keys: health and leads still work, everything else answers 503.
+     * against a RepFlow without server keys: health, leads and the blog still work, everything else answers 503.
      */
     REPFLOW_APP_KEY: optional.pipe(z.string().startsWith("rfk_").optional()),
     /** A RepFlow lead webhook key, for `POST /webhooks/leads`. */

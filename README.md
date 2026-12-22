@@ -4,12 +4,12 @@ Avenir Platform is Avenir's custom software for service businesses and the start
 
 ```
 apps/api/             TypeScript API (Hono) for Vercel; Firebase Auth and Firestore; talks to RepFlow
-apps/web/             Next.js web app: client schedule, bookings and purchases, and the admin area
-apps/site/            Next.js marketing site (Avenir's own landing page); its enquiry form creates leads in RepFlow
+apps/web/             Next.js web app: client schedule, bookings and purchases, and the admin area with the blog editor
+apps/site/            Next.js marketing site (Avenir's own landing page and blog); its enquiry form creates leads in RepFlow
 apps/ios/             SwiftUI app (XcodeGen)
 apps/android/         Kotlin and Jetpack Compose app
 tools/repflow-mock/   Local stand-in for RepFlow and the payment processor
-seed/                 Demo business the mock loads
+seed/                 Demo business the mock loads, and blog posts (`seed/blog`)
 brand.config.json     Brand name, tagline and colors
 docs/api.md           The API contract every client builds against
 docs/repflow.md       The RepFlow endpoints the API calls
@@ -42,7 +42,7 @@ cp apps/site/.env.example apps/site/.env.local
 
 npm run emulators   # terminal 1: Firebase Auth and Firestore, project demo-template-studio
 npm run dev         # terminal 2: RepFlow mock, API, web app and site
-npm run seed        # once the API is up: demo accounts in the Auth emulator
+npm run seed        # once the API is up: demo accounts and blog posts in the emulators
 ```
 
 Sign in as `client@template.test` or `admin@template.test`, password `template-123`. The web app is at http://localhost:3410, the site at http://localhost:3411 and the emulator UI at http://127.0.0.1:4326. Checkout opens the mock's test payment page; texts sent from the admin area are listed at http://localhost:8810/v1/dev/sms.
@@ -61,7 +61,8 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
 | `npm run connect -- --scope <team> [--api-url <url>]` | Sets a shared lead secret on the Vercel site and API projects, and the site's `API_URL` |
 | `npm run dev` | Mock, API, web app and site in watch mode (`dev:api`, `dev:web`, `dev:site`, `dev:repflow` run one) |
 | `npm run emulators` | Firebase Auth and Firestore emulators |
-| `npm run seed` | Demo accounts in the Auth emulator |
+| `npm run seed` | Demo accounts and blog posts in the emulators |
+| `npm run blog:load -- [--project <id>] [--dry-run]` | Creates the posts in `seed/blog` as drafts, in the emulator or a real Firebase project |
 | `npm run admin:grant -- --email <email> [--revoke]` | Gives an account the admin role |
 | `npm run typecheck` / `npm test` | Every workspace |
 

@@ -51,3 +51,24 @@ export type Booking = {
 };
 
 export type Me = { uid: string; email: string | null; displayName: string | null; role: "admin" | "client"; client: Client | null };
+
+export type AdminBlogPostSummary = {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  coverImageUrl: string | null;
+  authorName: string;
+  tags: string[];
+  status: "draft" | "published";
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AdminBlogPost = AdminBlogPostSummary & {
+  /** Sanitized by the API. */
+  contentHtml: string;
+  metaTitle: string | null;
+  metaDescription: string | null;
+};

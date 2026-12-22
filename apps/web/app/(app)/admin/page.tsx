@@ -7,6 +7,9 @@ import { errorText, useQuery } from "@/lib/api";
 import { fullName } from "@/lib/format";
 import type { Client } from "@/lib/types";
 
+/** RepFlow searches clients by at least this many characters and has no route that lists them all. */
+const MIN_SEARCH = 2;
+
 const statusTone = { lead: "accent", trial: "accent", member: "primary", inactive: "neutral" } as const;
 
 export default function ClientsPage() {
@@ -17,18 +20,21 @@ export default function ClientsPage() {
     return () => clearTimeout(t);
   }, [q]);
 
-  const { data, error, loading } = useQuery<{ clients: Client[] }>(`/v1/admin/clients${search ? `?q=${encodeURIComponent(search)}` : ""}`);
+  const searching = search.length >= MIN_SEARCH;
+  const { data, error, loading } = useQuery<{ clients: Client[] }>(searching ? `/v1/admin/clients?q=${encodeURIComponent(search)}` : null);
 
   return (
     <div>
       <PageHeader title="Clients" />
       <input className="field mb-5 max-w-md" type="search" placeholder="Search by name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search clients" />
-      {error ? (
+      {!searching ? (
+        <Empty>Search by name, email or phone. Type at least {MIN_SEARCH} characters.</Empty>
+      ) : error ? (
         <Notice>{errorText(error)}</Notice>
       ) : loading && !data ? (
         <Loading />
       ) : !data?.clients.length ? (
-        <Empty>{search ? `No clients match “${search}”.` : "No clients yet."}</Empty>
+        <Empty>No clients match “{search}”.</Empty>
       ) : (
         <div className={loading ? "opacity-60 transition" : "transition"}>
           <ul className="card divide-y divide-line">

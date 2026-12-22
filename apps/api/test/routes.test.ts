@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeFirestore } from "./fake-firestore.js";
 import { useRepflowMock } from "./mock-repflow.js";
 
 const docs = new Map<string, Record<string, unknown>>();
+const firestore = fakeFirestore(docs);
 
 vi.mock("../src/lib/firebase.js", () => ({
   auth: () => ({
@@ -16,14 +18,7 @@ vi.mock("../src/lib/firebase.js", () => ({
       throw Object.assign(new Error("bad token"), { code: "auth/argument-error" });
     },
   }),
-  db: () => ({
-    collection: (name: string) => ({
-      doc: (id: string) => ({
-        get: async () => ({ data: () => docs.get(`${name}/${id}`) }),
-        set: async (value: Record<string, unknown>) => void docs.set(`${name}/${id}`, { ...docs.get(`${name}/${id}`), ...value }),
-      }),
-    }),
-  }),
+  db: () => firestore,
 }));
 
 const { createApp } = await import("../src/create-app.js");
@@ -130,6 +125,119 @@ describe("routes", () => {
     expect(Array.isArray(sessions)).toBe(true);
     const sms = await call("/v1/admin/clients/c_priya/sms", "admin", { method: "POST", body: JSON.stringify({ body: "See you at 6!" }) });
     expect(sms.status).toBe(202);
+  });
+
+  const send = (path: string, method: string, body?: unknown, token = "admin") => call(path, token, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+
+  it("lets admins write a post that is public only while published", async () => {
+    const draft = { title: "Holiday hours", contentHtml: "<h2>Closed</h2><script>alert(1)</script>", authorName: "Sam", tags: ["News"], metaTitle: "Hours" };
+    const created = await send("/v1/admin/blog", "POST", draft);
+    expect(created.status).toBe(201);
+    const post = (await created.json()) as any;
+    expect(post).toMatchObject({ slug: "holiday-hours", status: "draft", publishedAt: null, metaTitle: "Hours", metaDescription: null, contentHtml: "<h2>Closed</h2>" });
+
+    const path = `/v1/admin/blog/${post.id}`;
+    const slugs = async () => ((await (await call("/v1/blog")).json()) as any).posts.map((p: any) => p.slug);
+    expect((await call("/v1/blog/holiday-hours")).status).toBe(404);
+    expect(await slugs()).not.toContain("holiday-hours");
+
+    const published = (await (await send(`${path}/publish`, "POST", post)).json()) as any;
+    expect(published).toMatchObject({ status: "published", publishedAt: expect.stringMatching(/Z$/) });
+    const live = (await (await call("/v1/blog/holiday-hours")).json()) as any;
+    expect(live).toMatchObject({ title: "Holiday hours", metaTitle: "Hours", metaDescription: "" });
+    expect(live).not.toHaveProperty("status");
+    expect(await slugs()).toContain("holiday-hours");
+
+    const edited = (await (await send(path, "PATCH", { excerpt: "Short week", metaTitle: null, status: "draft", updatedAt: published.updatedAt })).json()) as any;
+    expect(edited).toMatchObject({ excerpt: "Short week", metaTitle: null, title: "Holiday hours", tags: ["News"], contentHtml: "<h2>Closed</h2>", status: "published" });
+    expect(await (await send(path, "PATCH", { contentHtml: '<a href="javascript:alert(1)">x</a>', updatedAt: edited.updatedAt })).json()).toMatchObject({ contentHtml: '<a rel="noopener">x</a>' });
+    const latest = await (await call(path, "admin")).json();
+    expect(await (await send(`${path}/unpublish`, "POST", latest)).json()).toMatchObject({ status: "draft" });
+    expect((await call("/v1/blog/holiday-hours")).status).toBe(404);
+    const { posts } = (await (await call("/v1/admin/blog", "admin")).json()) as any;
+    expect(posts.find((p: any) => p.id === post.id)).toMatchObject({ slug: "holiday-hours", status: "draft" });
+
+    expect((await send(path, "DELETE")).status).toBe(204);
+    expect((await call(path, "admin")).status).toBe(404);
+  });
+
+  it("refuses blog authoring to anyone but admins", async () => {
+    const routes = [
+      ["GET", ""],
+      ["POST", ""],
+      ["GET", "/x"],
+      ["PATCH", "/x"],
+      ["DELETE", "/x"],
+      ["POST", "/x/publish"],
+      ["POST", "/x/unpublish"],
+    ] as const;
+    for (const [method, path] of routes) {
+      expect((await send(`/v1/admin/blog${path}`, method, undefined, "client")).status, `${method} ${path}`).toBe(403);
+      expect((await call(`/v1/admin/blog${path}`, undefined, { method })).status, `${method} ${path}`).toBe(401);
+    }
+  });
+
+  it("refuses to change a post from an out-of-date copy", async () => {
+    const post = (await (await send("/v1/admin/blog", "POST", { title: "One", contentHtml: "", authorName: "Sam" })).json()) as any;
+    const path = `/v1/admin/blog/${post.id}`;
+    const stale = { updatedAt: "2026-01-01T00:00:00.000Z" };
+    expect((await send(path, "PATCH", { title: "Old", ...stale })).status).toBe(409);
+    expect((await send(`${path}/publish`, "POST", stale)).status).toBe(409);
+    expect((await send(`${path}/unpublish`, "POST", stale)).status).toBe(409);
+    expect((await send(path, "PATCH", { title: "Old" })).status).toBe(400);
+    expect(await (await call(path, "admin")).json()).toEqual(post);
+  });
+
+  it("validates posts and refuses a slug in use", async () => {
+    const post = { title: "One", slug: "one", contentHtml: "<p>Text</p>", authorName: "Sam" };
+    const create = (body: unknown) => send("/v1/admin/blog", "POST", body);
+    const statuses = (await Promise.all([create(post), create(post), create(post)])).map((r) => r.status);
+    expect(statuses.sort()).toEqual([201, 409, 409]);
+
+    // Without a slug, one is made from the title. A renamed or deleted post gives its slug up.
+    const { slug: _slug, ...untitled } = post;
+    const second = (await (await create(untitled)).json()) as any;
+    expect(second.slug).toBe("one-2");
+    const path = `/v1/admin/blog/${second.id}`;
+    expect((await send(path, "PATCH", { slug: "one", updatedAt: second.updatedAt })).status).toBe(409);
+    const renamed = await send(path, "PATCH", { slug: "uno", updatedAt: second.updatedAt });
+    expect(renamed.status).toBe(200);
+    expect((await send(path, "PATCH", { slug: "uno", updatedAt: ((await renamed.json()) as any).updatedAt })).status).toBe(200);
+    const third = await create({ ...post, slug: "one-2" });
+    expect(third.status).toBe(201);
+    expect((await send(path, "DELETE")).status).toBe(204);
+    expect((await create({ ...post, slug: "uno" })).status).toBe(201);
+
+    for (const bad of [{ title: " " }, { slug: "Not A Slug" }, { coverImageUrl: "/cover.png" }, { coverImageUrl: "javascript:alert(1)" }, { contentHtml: undefined }, { contentHtml: "<".repeat(300_000) }, { tags: "news" }, { authorName: "" }]) {
+      expect((await send("/v1/admin/blog", "POST", { ...post, slug: "two", ...bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
+  it("pages through published posts, newest first", async () => {
+    for (const slug of ["a", "b", "c"]) {
+      const post = (await (await send("/v1/admin/blog", "POST", { title: slug, slug, contentHtml: "", authorName: "Sam" })).json()) as any;
+      await send(`/v1/admin/blog/${post.id}/publish`, "POST", post);
+      // "b" and "c" share a publish time.
+      docs.set(`posts/${post.id}`, { ...docs.get(`posts/${post.id}`), publishedAt: slug === "a" ? "2026-01-01T00:00:00.000Z" : "2026-01-02T00:00:00.000Z" });
+    }
+    const seen: string[] = [];
+    let cursor = "";
+    do {
+      const page = (await (await call(`/v1/blog?limit=1${cursor}`)).json()) as any;
+      seen.push(...page.posts.map((p: any) => p.slug));
+      cursor = page.nextCursor && `&cursor=${encodeURIComponent(page.nextCursor)}`;
+    } while (cursor);
+    expect(seen).toEqual(["c", "b", "a"]);
+    expect((await call("/v1/blog?cursor=nonsense")).status).toBe(400);
+    expect((await call("/v1/blog?limit=0")).status).toBe(400);
+  });
+
+  it("keeps the blog open to admins while RepFlow is down", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("RepFlow is down")));
+    expect(await (await call("/v1/me", "admin")).json()).toMatchObject({ role: "admin", client: null });
+    expect((await call("/v1/me", "client")).status).toBe(502);
+    expect(await (await call("/v1/blog")).json()).toEqual({ posts: [], nextCursor: null });
+    expect((await send("/v1/admin/blog", "POST", { title: "Up", contentHtml: "", authorName: "Sam" })).status).toBe(201);
   });
 
   it("validates leads and schedule ranges", async () => {

@@ -4,12 +4,12 @@
 
 | Component | Path | Role |
 |---|---|---|
-| Marketing site | `apps/site` | Public pages and lead forms. Calls the public API routes. |
-| Web app | `apps/web` | Client accounts (schedule, bookings, purchases) and the admin area. |
+| Marketing site | `apps/site` | Public pages, the blog and lead forms. Calls the public API routes. |
+| Web app | `apps/web` | Client accounts (schedule, bookings, purchases) and the admin area, including the blog editor. |
 | iOS and Android apps | `apps/ios`, `apps/android` | Client accounts on mobile. |
 | API | `apps/api` | Hono on Vercel. The only backend the clients talk to (`docs/api.md`). |
 | RepFlow | separate FastAPI service | The studio's CRM and booking engine, reached through its public booking API v1 with a server key (`docs/repflow.md`). Locally replaced by `tools/repflow-mock`. |
-| Firebase | Auth and Firestore | Sign-in (Google, Apple, email and password) and the API's account links. |
+| Firebase | Auth and Firestore | Sign-in (Google, Apple, email and password), the API's account links, and the blog's posts. |
 | Payment processor | Stripe, connected per studio in RepFlow | Hosted checkout pages and card handling. |
 
 ## Data ownership
@@ -21,6 +21,7 @@
 | Card details and processor keys | The payment processor and RepFlow. The template never sees either. |
 | Sign-in identities and the `role` claim | Firebase Auth |
 | The link from a Firebase account to a RepFlow client (`users/{uid}.repflowClientId`) | Firestore, written only by the API |
+| Blog posts (`posts/{id}`, with `postSlugs/{slug}` keeping slugs unique) | Firestore, written only by the API |
 | RepFlow client access tokens | Memory of each API instance, per client, until they expire |
 | Business identity and branding for a new studio | `seed/business.json` and `brand.config.json` (`npm run business:create`) |
 
@@ -55,3 +56,12 @@ Firestore rules deny all client access; every read and write goes through the AP
 4. The next `GET /v1/me` shows the package.
 
 Locally the mock stands in for both RepFlow and the processor: its checkout URL is a test page whose Pay button grants the package.
+
+### Blog
+
+1. An admin writes a post in the web app's rich-text editor (BlockNote), which reads and writes HTML. The API sanitizes the HTML on each save and stores only that. A new post is a draft.
+2. Creating a post or changing its slug runs in a transaction that claims `postSlugs/{slug}`, so two posts cannot share an address.
+3. Publishing makes the post visible on `GET /v1/blog` and `GET /v1/blog/:slug`. Drafts never appear there. A save, publish or unpublish names the version it is based on, and the API refuses it if the post has changed since.
+4. The site reuses the API's answers for 30 seconds, so publishing, editing and unpublishing show up within a minute or two without a deploy. If the API cannot answer, a running site keeps serving its last pages, and a build goes ahead with an empty blog.
+
+While RepFlow cannot answer, `GET /v1/me` gives an admin `client: null`, so the admin area and the blog editor still open.

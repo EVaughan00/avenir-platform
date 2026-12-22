@@ -13,6 +13,9 @@ export const appUrl = (env(process.env.NEXT_PUBLIC_APP_URL) ?? dev("http://local
 /** This site's public origin, for canonical URLs, the sitemap and structured data. */
 export const siteUrl = (env(process.env.NEXT_PUBLIC_SITE_URL) ?? (process.env.NODE_ENV === "development" ? "http://localhost:3411" : "https://avenirsolutions.tech")).replace(/\/+$/, "");
 
+/** The share card (app/opengraph-image.tsx). A page that sets its own `openGraph` does not inherit it. */
+export const shareImage = `${siteUrl}/opengraph-image`;
+
 /** Path prefix when the site is served under a subpath (e.g. `/platform`); empty at the domain root. */
 export const basePath = (env(process.env.NEXT_PUBLIC_BASE_PATH) ?? "").replace(/\/+$/, "");
 

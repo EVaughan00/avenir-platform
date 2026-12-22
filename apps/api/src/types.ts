@@ -54,6 +54,28 @@ export type Attendee = { clientId: string; name: string };
 
 export type Me = { uid: string; email: string | null; displayName: string | null; role: "admin" | "client"; client: Client | null };
 
+export type BlogPostSummary = {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  coverImageUrl: string | null;
+  authorName: string;
+  tags: string[];
+  publishedAt: string | null;
+  updatedAt: string;
+};
+
+export type BlogPost = BlogPostSummary & { contentHtml: string; metaTitle: string; metaDescription: string };
+
+export type AdminBlogPostSummary = BlogPostSummary & { status: "draft" | "published"; createdAt: string };
+
+export type AdminBlogPost = AdminBlogPostSummary & {
+  contentHtml: string;
+  metaTitle: string | null;
+  metaDescription: string | null;
+};
+
 export type Lead = {
   firstName: string;
   lastName?: string | undefined;

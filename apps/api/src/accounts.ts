@@ -51,8 +51,18 @@ async function link(user: User): Promise<Link> {
   return { client: await repflow().client(session.clientId) };
 }
 
-/** The caller's RepFlow client, or null when the account has none. */
-export const linkedClient = async (user: User): Promise<Client | null> => (await link(user)).client;
+/**
+ * The caller's RepFlow client, or null when the account has none. An admin gets null when RepFlow can't answer too, so
+ * the parts of the admin area that do not need RepFlow, such as the blog, stay open.
+ */
+export async function linkedClient(user: User): Promise<Client | null> {
+  try {
+    return (await link(user)).client;
+  } catch (error) {
+    if (user.role === "admin" && (isApiError(error, "unavailable") || isApiError(error, "upstream_error"))) return null;
+    throw error;
+  }
+}
 
 /** The RepFlow client the caller acts as, or bad_request saying why the account has none. */
 export async function clientOf(user: User): Promise<ClientIdentity> {

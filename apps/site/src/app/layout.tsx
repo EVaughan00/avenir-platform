@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { content } from "@/content";
 import { brand, brandStyle } from "@/lib/brand";
 import { siteUrl } from "@/lib/env";
-import { jsonLd } from "@/lib/seo";
+import { jsonLd, jsonLdHtml } from "@/lib/seo";
 import "./globals.css";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
@@ -32,8 +32,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2 focus:shadow">
           Skip to content
         </a>
-        {/* Structured data; "<" is escaped so the copy can never close the script tag. */}
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }} />
         <SiteHeader />
         <main id="main">{children}</main>
         <SiteFooter />
