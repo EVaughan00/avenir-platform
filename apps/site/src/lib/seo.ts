@@ -2,10 +2,7 @@ import { content } from "@/content";
 import { brand } from "@/lib/brand";
 import { siteUrl } from "@/lib/env";
 
-const { meta, problem, whatYouGet, ai, contact, faq } = content;
-
-/** What a client gets, as plain names: the three product cards plus the CRM. */
-export const deliverables = [...whatYouGet.items.map((i) => ({ name: i.title, description: i.body })), { name: whatYouGet.crm.label, description: whatYouGet.crm.body }];
+const { meta, problem, howItWorks, team, whatYouGet, contact, faq } = content;
 
 /** schema.org Organization plus the service it offers, for search engines and AI crawlers. */
 export const jsonLd = {
@@ -21,6 +18,13 @@ export const jsonLd = {
       slogan: brand.tagline,
       description: meta.description,
       contactPoint: { "@type": "ContactPoint", contactType: "sales", email: contact.email, url: `${siteUrl}/#contact` },
+      employee: team.people.map((p) => ({
+        "@type": "Person",
+        name: p.name,
+        jobTitle: p.role,
+        sameAs: [p.linkedin],
+        ...(p.photo && { image: `${siteUrl}${p.photo}` }),
+      })),
     },
     {
       "@type": "Service",
@@ -34,7 +38,7 @@ export const jsonLd = {
       hasOfferCatalog: {
         "@type": "OfferCatalog",
         name: whatYouGet.title,
-        itemListElement: deliverables.map((d) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: d.name, description: d.description } })),
+        itemListElement: whatYouGet.items.map((i) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: i.title, description: i.body } })),
       },
     },
     {
@@ -65,16 +69,26 @@ export function llmsTxt(): string {
     "",
     problem.promise.join(" "),
     "",
+    `## ${howItWorks.eyebrow}`,
+    "",
+    `${howItWorks.title} ${howItWorks.body}`,
+    "",
+    ...howItWorks.weeks.flatMap((w) => [`${w.label}, ${w.title.toLowerCase()}:`, ...w.steps.map((s) => `- ${s.when}: ${s.body}`), ""]),
+    `## ${team.eyebrow}`,
+    "",
+    team.body,
+    "",
+    ...team.people.map((p) => `- ${p.name}, ${p.role}, ${p.years} ${team.yearsLabel}`),
+    "",
+    team.credential,
+    "",
     "## What you get",
     "",
-    ...deliverables.map((d) => `- ${d.name}: ${d.description}`),
-    ...whatYouGet.crm.features.map((f) => `  - ${f}`),
+    whatYouGet.body,
     "",
-    `## ${ai.eyebrow}`,
+    ...whatYouGet.items.map((i) => `- ${i.title}: ${i.body}`),
     "",
-    ai.body,
-    "",
-    ...ai.items.map((i) => `- ${i.title}: ${i.body}`),
+    whatYouGet.proof,
     "",
     "## Questions",
     "",

@@ -2,6 +2,15 @@
  * All copy on the site. The brand name, tagline and colors come from brand.config.json.
  * Client logos live in public/clients.
  */
+
+/** A team member. `photo` is a path under public/ (e.g. "/team/evan-vaughan.jpg"); without one the page shows initials. */
+export type Person = { name: string; role: string; years: number; linkedin: string; photo?: string };
+
+const people: Person[] = [
+  { name: "Evan Vaughan", role: "Senior AI and platform engineer", years: 8, linkedin: "https://www.linkedin.com/in/evm-vaughan/" },
+  { name: "Michael Samon", role: "Senior AI and platform engineer", years: 8, linkedin: "https://www.linkedin.com/in/msamon/" },
+];
+
 export const content = {
   meta: {
     /** The product name used in structured data and llms.txt. */
@@ -9,14 +18,14 @@ export const content = {
     serviceType: "Custom software development",
     areaServed: "United States",
     description:
-      "Avenir replaces the stack of tools small businesses juggle with one custom system for your experience and your communication: your website, web app, iOS and Android apps and an AI-powered CRM, built around how your business actually runs.",
+      "Avenir builds small service businesses their own custom software in two weeks: your website, web app and native iOS and Android apps under your name, plus an AI-powered CRM, built around what you want to ship and how your business runs.",
   },
 
   nav: [
     { href: "/#problem", label: "Why Avenir" },
+    { href: "/#how-it-works", label: "How it works" },
+    { href: "/#team", label: "Team" },
     { href: "/#what-you-get", label: "What you get" },
-    { href: "/#ai", label: "AI" },
-    { href: "/#proof", label: "See it live" },
     { href: "/#faq", label: "FAQ" },
   ],
 
@@ -28,8 +37,8 @@ export const content = {
     eyebrow: "Custom software for service businesses",
     struck: "White label",
     title: ["Wears your name.", "Works your way."],
-    body: "Swap the stack of tools you juggle for one system built around how you run: your website, web app, iOS and Android apps and CRM. Your brand on every screen, your workflow in every feature.",
-    secondaryCta: "What you get",
+    body: "Swap the stack of tools you juggle for one system built around how you run: your website, web app, iOS and Android apps and CRM. Your brand on every screen, built in two weeks.",
+    secondaryCta: "See the two weeks",
     deliverablesLabel: "Included",
     deliverables: ["Website", "Web app", "iOS", "Android", "CRM"],
   },
@@ -70,7 +79,7 @@ export const content = {
     tools: ["Website builder", "Booking", "Payments", "Texting", "Email marketing", "CRM", "Reviews", "Forms", "Spreadsheets"],
     toolsLabel: "The usual stack",
     result: [
-      { title: "Your experience", detail: "How clients find you, book and buy: site, apps, booking, payments" },
+      { title: "Your experience", detail: "How clients find you and use what you offer: site, apps, payments" },
       { title: "Your communication", detail: "How you stay in touch: CRM, texting, calls, follow-up, AI replies" },
     ],
     resultLabel: "With Avenir",
@@ -84,68 +93,64 @@ export const content = {
       items: [
         { name: "White-label tools", body: "Cheap to start, expensive to stack, and never quite yours." },
         { name: "Hiring a software team", body: "Built for you, but it takes months and a budget sized for much bigger companies." },
-        { name: "Avenir", body: "Built for you, with most projects live in about two weeks, at a price small businesses can afford." },
+        { name: "Avenir", body: "Built for you in two weeks, at a price small businesses can afford." },
       ],
     },
     promise: ["Our software adapts to your business.", "Your business doesn't have to adapt to software anymore."],
   },
 
-  whatYouGet: {
-    eyebrow: "What you get",
-    title: "Two jobs, done properly.",
-    body: "Your experience and your communication, built for you and wired together, so a lead from your site, a booking in your app and a payment at the front desk land in one place.",
-    experienceLabel: "Your experience",
-    items: [
-      { title: "Marketing website", body: "Fast, search- and AI-friendly, and written for your customers. Its forms feed your CRM directly." },
-      { title: "Web app for your team", body: "Your schedule of appointments and classes, client records and admin tools, behind your own sign-in." },
-      { title: "iOS and Android apps", body: "Native apps in the App Store and Google Play under your name, so clients book, buy packages and manage memberships from their phone." },
-      { title: "Bookings and payments", body: "1:1 appointments and group classes in one booking system, packages and memberships, payments through your own Stripe, and referral discounts." },
-    ],
-    crm: {
-      groupLabel: "Your communication",
-      label: "RepFlow",
-      title: "A CRM that keeps in touch",
-      body: "RepFlow sits behind everything and handles the conversation with every client, from first enquiry to tenth renewal.",
-      features: ["One record per client", "Two-way texting", "Calls", "Follow-up automations", "AI replies", "Suggested next steps"],
-    },
-  },
-
-  ai: {
-    eyebrow: "AI built in",
-    title: "The follow-up, handled.",
-    body: "RepFlow's AI does the work a stack of tools leaves to you. It works from your business's own information and hands off to your team when a person should step in.",
-    items: [
-      { icon: "call", title: "AI voice calling", body: "Calls new leads moments after they enquire, handles calls, leaves voicemail and hands off to your team." },
-      { icon: "chat", title: "Replies and support", body: "Answers client texts during the hours you set, using your own hours, offers and policies. When it shouldn't answer, it passes the conversation to staff." },
-      { icon: "flow", title: "Smart automations", body: "Follow-ups triggered by real events: a new lead, a booking made or cancelled, a package bought or running out, a referral signing up. Intro offers go out as personal messages." },
-      { icon: "next", title: "Suggested next steps", body: "Shows who to follow up with and what to offer them next." },
-    ],
-  },
-
-  proof: {
-    eyebrow: "See it live",
-    title: "You're looking at it.",
-    body: "This page, the sign-in behind it and the CRM your enquiry lands in are the same platform we'd build for you. Fill in the form below and you become a lead in our RepFlow, the way your customers will in yours.",
-    steps: [
-      { label: "This website", detail: "Your brand, your words, live in days" },
-      { label: "The form below", detail: "Every enquiry is captured, none lost in an inbox" },
-      { label: "Our CRM", detail: "RepFlow files the lead and starts follow-up right away" },
-      { label: "Our team app", detail: "Where we see your enquiry and reply" },
-    ],
-    leadCard: { title: "New lead", source: "Avenir website", status: "Follow-up started", time: "Just now" },
-    signInNote: "Clients and our team use the same sign-in.",
-    signInCta: "Sign in to the web app",
-  },
-
   howItWorks: {
     eyebrow: "How it works",
-    title: "From first call to launch day.",
-    steps: [
-      { title: "Talk", body: "A short call about your business, your customers and what is slowing you down." },
-      { title: "Map", body: "We write down how you actually work and turn it into a dated plan and a fixed quote." },
-      { title: "Build", body: "You see working software early and often, on your own domain, not slideware." },
-      { title: "Launch and grow", body: "We ship to the web and the app stores, move your clients over, and keep improving it." },
+    title: "Two weeks, start to submitted.",
+    body: "One week building together, one week using it for real. You see working software the day after we first meet.",
+    milestones: [
+      { figure: "24 hrs", label: "MVP live and in your hands" },
+      { figure: "1 hr", label: "Working session each day of week 1" },
+      { figure: "Day 14", label: "Submitted for App Store and Google Play review" },
     ],
+    weeks: [
+      {
+        label: "Week 1",
+        title: "Product intensive",
+        steps: [
+          { when: "Day 1", body: "Our first meeting defines the MVP. It's live within 24 hours, and you get the apps to view and test right away." },
+          { when: "Every day", body: "One hour together. Between sessions, our team builds what we discussed." },
+          { when: "Throughout", body: "You're in the driver's seat on design decisions. We fill in the technical gaps." },
+        ],
+      },
+      {
+        label: "Week 2",
+        title: "Iterate",
+        steps: [
+          { when: "Day to day", body: "You run the product in your business and send feedback whenever something comes up, an idea or an issue. We turn it around." },
+          { when: "Day 14", body: "The full product is complete and submitted to App Store and Google Play review." },
+        ],
+      },
+    ],
+  },
+
+  team: {
+    eyebrow: "Who you're working with",
+    title: "The engineers who build it.",
+    body: "No hand-offs to juniors or account managers. The people in your daily session are the people writing the code, which is why two weeks is enough.",
+    credential: "Both have spent almost a decade architecting products for enterprise clients.",
+    yearsLabel: "years of experience",
+    people,
+  },
+
+  whatYouGet: {
+    eyebrow: "What you get",
+    title: "One system, built for you.",
+    body: "Your experience and your communication, wired together, so a lead from your site, a sign-up in your app and a payment land in one place.",
+    items: [
+      { icon: "site", title: "Marketing website", body: "Fast, search- and AI-friendly, with forms that feed your CRM." },
+      { icon: "app", title: "Web app", body: "For your clients, your team, or both: client portals, admin tools and the way you run things, behind your own sign-in." },
+      { icon: "phone", title: "iOS and Android apps", body: "Your product in your clients' hands: native apps under your name in the App Store and Google Play, built around what you want to ship, from booking and memberships to a simple accountability app." },
+      { icon: "bookings", title: "Bookings and payments", body: "Built in when you need them: appointments, classes, packages, memberships and referral discounts, paid through your own Stripe." },
+      { icon: "crm", title: "RepFlow CRM", body: "One record per client, two-way texting, calls and follow-up, from first enquiry to tenth renewal." },
+      { icon: "ai", title: "AI built in", body: "AI voice calling, auto-replies and support, and smart automations, with a hand-off to your team when a person should step in." },
+    ],
+    proof: "This site and the CRM behind it run on the same platform. Send the form below and you land in our RepFlow as a lead.",
   },
 
   faq: {
@@ -162,7 +167,7 @@ export const content = {
       },
       {
         q: "How long does it take?",
-        a: "Most projects go live in about two weeks. After the first call you get a dated plan, and bigger builds ship in stages so you're using it early rather than waiting for the end.",
+        a: "Two weeks. In week 1 we define the MVP in our first meeting, have it live within 24 hours, then meet for an hour each day while we build. In week 2 you use it in your business and we turn your feedback around. By day 14 the full product is complete and submitted to App Store and Google Play review.",
       },
       {
         q: "How do you price a project?",
