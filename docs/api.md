@@ -5,7 +5,7 @@ The web app, the marketing site and both mobile apps talk only to this API. The 
 - Base URL locally: `http://localhost:8810` (Android emulator: `http://10.0.2.2:8810`).
 - JSON in and out, camelCase fields, ISO 8601 timestamps with offset.
 - Signed-in routes take `Authorization: Bearer <Firebase ID token>`.
-- Errors: `{ "error": { "code": "not_found", "message": "Human readable" } }` with a matching HTTP status. Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `upstream_error`, `unavailable` (the deployment's RepFlow connection is not set up: no app key, in which case only health and leads work, or RepFlow refused the key or location).
+- Errors: `{ "error": { "code": "not_found", "message": "Human readable" } }` with a matching HTTP status. Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `upstream_error`, `unavailable` (the deployment's RepFlow connection is not set up: no app key, in which case only health and leads work, or RepFlow refused the key or location), `internal` (an unexpected failure, status 500).
 - Roles come from the Firebase custom claim `role`: `admin` or absent (client).
 
 ## Types

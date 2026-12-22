@@ -4,28 +4,10 @@ import { fileURLToPath } from "node:url";
 /** `seed/business.json`, in RepFlow's own concepts. Weekdays are ISO, Monday = 0 to Sunday = 6, as in RepFlow. */
 export interface Seed {
   location: { id: string; name: string; slug: string; timezone: string; phone: string | null; email: string | null; payments_connected: boolean };
-  referral_program?: ReferralProgram;
   staff: { user_id: string; name: string; availability: { weekday: number; start_time: string; end_time: string }[] }[];
   offerings: SeedOffering[];
   packages: SeedPackage[];
   clients: SeedClient[];
-}
-
-/** A reward of RepFlow's referral program (RepFlow `docs/referrals.md`). `value` is a percentage, or cents for `amount_off`. */
-export interface Reward {
-  kind: "percent_off" | "amount_off";
-  value: number;
-  package_ids: string[];
-  expires_in_days: number | null;
-  label: string;
-}
-
-export interface ReferralProgram {
-  enabled: boolean;
-  friend_reward: Reward | null;
-  referrer_reward: Reward | null;
-  referrer_reward_trigger: "friend_signup" | "friend_first_purchase";
-  share_url_template: string | null;
 }
 
 export interface SeedOffering {

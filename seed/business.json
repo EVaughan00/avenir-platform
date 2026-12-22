@@ -8,13 +8,6 @@
     "email": "hello@template.test",
     "payments_connected": true
   },
-  "referral_program": {
-    "enabled": true,
-    "friend_reward": { "kind": "percent_off", "value": 20, "package_ids": [], "expires_in_days": 30, "label": "20% off your first package" },
-    "referrer_reward": { "kind": "amount_off", "value": 2500, "package_ids": [], "expires_in_days": 90, "label": "$25 off your next package" },
-    "referrer_reward_trigger": "friend_first_purchase",
-    "share_url_template": "http://localhost:3410/?ref={code}"
-  },
   "staff": [
     {
       "user_id": "u_maya",

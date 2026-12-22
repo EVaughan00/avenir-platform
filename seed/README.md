@@ -5,7 +5,6 @@
 | Key | Contents |
 |---|---|
 | `location` | Id, name, slug, time zone, and whether payments are connected. `npm run business:create` rewrites the name, time zone, phone and email. RepFlow's public API does not serve the phone and email; they are the answers for creating the location in RepFlow. |
-| `referral_program` | RepFlow's referral program (RepFlow `docs/referrals.md`): a friend gets 20% off their first package, and the referrer gets $25 off after the friend's first purchase. `share_url_template` points share links at the local web app. |
 | `staff` | Staff members and their weekly appointment availability. |
 | `offerings` | Bookable classes (with weekly `schedule` rules) and appointment types. `requires_entitlement` and `accepted_package_ids` decide which packages can book them; the Saturday class is free. |
 | `packages` | What clients buy. One-time packages with `price_cents` are sold in the apps; the recurring membership has no price, so the apps do not list it. |

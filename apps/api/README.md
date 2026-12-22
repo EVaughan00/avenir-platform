@@ -27,6 +27,7 @@ npm test -w @template/api                  # runs against the RepFlow mock in-pr
 |---|---|---|
 | `APP_ENV` | | `local` or `prod` (the default when unset). `local` fills in the defaults in this table and mounts `/v1/dev/*`; it is refused on Vercel. |
 | `PORT` | `8810` | Local server port. |
+| `HOST` | `127.0.0.1` | Local server address. `0.0.0.0` opens it to devices on the network, where anyone can sign in as any emulator account. |
 | `FIREBASE_PROJECT_ID` | `demo-template-studio` | Firebase project whose ID tokens are accepted. |
 | `FIREBASE_SERVICE_ACCOUNT` | | The Admin SDK service-account key: its JSON, or the base64 of it. Required in prod, and its `project_id` must equal `FIREBASE_PROJECT_ID`. |
 | `FIREBASE_AUTH_EMULATOR_HOST` | `127.0.0.1:9619` | Auth emulator. The API refuses to start with it set outside `APP_ENV=local`. |

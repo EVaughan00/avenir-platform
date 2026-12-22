@@ -48,7 +48,7 @@ xcrun simctl launch booted com.example.templatestudio
 
 Create an account with email and password on the sign-in screen. The first `GET /v1/me` links the account to a RepFlow client. Sign in with Apple and Continue with Google appear in Local but explain that they need the production Firebase project, because the Auth emulator doesn't accept their tokens.
 
-On a device, set `API_BASE_URL` and `FIREBASE_EMULATOR_HOST` to the Mac's LAN IP. To point at a stack on other ports, put overrides in `Config/Local.override.xcconfig` (gitignored).
+On a device, set `API_BASE_URL` and `FIREBASE_EMULATOR_HOST` to the Mac's LAN IP, and start the API with `HOST=0.0.0.0` (it listens on 127.0.0.1 otherwise). To point at a stack on other ports, put overrides in `Config/Local.override.xcconfig` (gitignored).
 
 ## Layout
 

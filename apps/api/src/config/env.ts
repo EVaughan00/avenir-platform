@@ -95,6 +95,7 @@ const EnvSchema = z
     else if (e.FIREBASE_SERVICE_ACCOUNT.project_id !== e.FIREBASE_PROJECT_ID) {
       issue("FIREBASE_SERVICE_ACCOUNT", `belongs to project ${e.FIREBASE_SERVICE_ACCOUNT.project_id}, not FIREBASE_PROJECT_ID`);
     }
+    if (e.LEAD_INTAKE_SECRET === LOCAL_DEFAULTS.LEAD_INTAKE_SECRET) issue("LEAD_INTAKE_SECRET", "is the local development value, which is public; generate one (npm run connect)");
     for (const key of ["REPFLOW_URL", "PUBLIC_API_URL", "WEB_BASE_URL"] as const) {
       if (!e[key].startsWith("https://")) issue(key, "must be https in prod");
     }

@@ -52,6 +52,7 @@ describe("env", () => {
       { REPFLOW_LEAD_KEY: undefined },
       { LEAD_INTAKE_SECRET: undefined },
       { LEAD_INTAKE_SECRET: "too-short" },
+      { LEAD_INTAKE_SECRET: "local-dev-lead-intake-secret" },
       { REPFLOW_APP_KEY: "rfl_wrong_kind" },
       { APP_ENV: "local", VERCEL: "1" },
     ];
