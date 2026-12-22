@@ -43,7 +43,7 @@ function Hero() {
       <div className="wrap relative grid items-center gap-14 pb-20 pt-14 md:pb-24 md:pt-20 lg:grid-cols-[1.25fr_1fr] lg:gap-8">
         <div>
           <p className="eyebrow">{hero.eyebrow}</p>
-          <h1 className="mt-5 text-[clamp(2.6rem,6.4vw,4.4rem)] font-bold leading-[1.02]">
+          <h1 className="mt-5 text-[clamp(2.25rem,6.4vw,4rem)] font-bold leading-[1.02]">
             <span className="sr-only">Not </span>
             <del className="struck">{hero.struck}</del>
             {hero.title.map((line, i) => (

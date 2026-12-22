@@ -55,8 +55,8 @@ export const content = {
   hero: {
     eyebrow: "Custom software for service businesses",
     struck: "White label",
-    title: ["Wears your name.", "Works your way."],
-    body: "Swap the stack of tools you juggle for one system built around how you run: your website, web app, iOS and Android apps and CRM. Your brand on every screen, built in two weeks.",
+    title: ["Your own software,", "built in two weeks."],
+    body: "One system built around how you run, instead of a stack of tools you juggle: your website, web app, iOS and Android apps and CRM, all under your brand.",
     secondaryCta: "How it works",
     deliverablesLabel: "Included",
     deliverables: ["Website", "Web app", "iOS", "Android", "CRM"],
