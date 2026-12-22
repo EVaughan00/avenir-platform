@@ -85,6 +85,8 @@ export function llmsTxt(posts: PostSummary[]): string {
     "",
     problem.body,
     "",
+    problem.alternatives,
+    "",
     ...problem.result.map((r) => `- ${r.title}: ${r.detail}`),
     "",
     `${problem.options.label}:`,

@@ -90,6 +90,7 @@ export const content = {
     eyebrow: "The problem",
     title: "Too many tools for two jobs.",
     body: "It's common for a small business to pay for six to ten platforms that don't talk to each other. Underneath, they do two jobs: your experience and your communication.",
+    alternatives: "White-label and prebuilt platforms can't deliver YOUR experience. Hiring a software team takes too long and is too expensive.",
     tools: ["Website builder", "Booking", "Payments", "Texting", "Email marketing", "CRM", "Reviews", "Forms", "Spreadsheets"],
     toolsLabel: "The usual stack",
     result: [

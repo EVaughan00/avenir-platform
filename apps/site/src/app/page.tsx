@@ -85,9 +85,12 @@ function Problem() {
     <section id="problem" className="section border-t border-line bg-surface" aria-labelledby="problem-title">
       <div className="wrap">
         <div className="grid items-center gap-12 lg:grid-cols-[1fr_1.05fr] lg:gap-20">
-          <SectionHeading id="problem-title" eyebrow={p.eyebrow} title={p.title}>
-            {p.body}
-          </SectionHeading>
+          <div>
+            <SectionHeading id="problem-title" eyebrow={p.eyebrow} title={p.title}>
+              {p.body}
+            </SectionHeading>
+            <p className="mt-4 text-lg font-medium leading-relaxed">{p.alternatives}</p>
+          </div>
           <div className="rounded-[1.25rem] bg-background p-6 ring-1 ring-line sm:p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">{p.toolsLabel}</p>
             <ul className="mt-5 flex flex-wrap gap-2.5">
