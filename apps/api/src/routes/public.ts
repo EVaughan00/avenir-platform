@@ -19,16 +19,15 @@ const LeadSchema = z
 
 export const publicRoutes = new Hono()
   .get("/health", (c) => c.json({ ok: true }))
-  .get("/business", async (c) => c.json(await repflow().studio()))
+  .get("/business", async (c) => c.json(await repflow().business()))
   .get("/offerings", async (c) => c.json({ offerings: await repflow().offerings() }))
   .get("/schedule", async (c) => {
     const { from, to } = await scheduleRange(c);
     return c.json({ sessions: await repflow().schedule(from, to) });
   })
   .post("/leads", async (c) => {
-    const lead = await parseBody(c, LeadSchema);
-    const result = await repflow().submitLead(lead);
-    return c.json(result, result.created ? 201 : 200);
+    await repflow().submitLead(await parseBody(c, LeadSchema));
+    return c.json({ received: true }, 202);
   })
   .get("/checkout/return", (c) => {
     const to = c.req.query("to");

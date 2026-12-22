@@ -1,6 +1,6 @@
 "use client";
 
-import { createUserWithEmailAndPassword, onAuthStateChanged, signOut as firebaseSignOut, updateProfile, type User } from "firebase/auth";
+import { createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, signOut as firebaseSignOut, updateProfile, type User } from "firebase/auth";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, errorText } from "@/lib/api";
 import { firebaseConfigured } from "@/lib/env";
@@ -68,6 +68,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const { user } = await createUserWithEmailAndPassword(firebaseAuth(), email, password);
         // A name that fails to save is not worth failing the sign-up over.
         if (name) await updateProfile(user, { displayName: name }).then(() => user.getIdToken(true)).catch(() => {});
+        // The API links an existing studio client only once the email is verified.
+        await sendEmailVerification(user).catch(() => {});
       } finally {
         signingUp.current = false;
       }

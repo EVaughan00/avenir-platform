@@ -27,10 +27,11 @@ for (const account of ACCOUNTS) {
   await auth().setCustomUserClaims(user.uid, account.role ? { role: account.role } : null);
 
   if (account.role === null) {
-    const client = (await repflow().findClients({ email: account.email }))[0];
-    if (!client) throw new Error(`No RepFlow client with email ${account.email}. Is the RepFlow mock running with seed/business.json?`);
-    await db().collection("users").doc(user.uid).set({ repflowClientId: client.id, email: account.email, linkedAt: FieldValue.serverTimestamp() }, { merge: true });
-    console.log(`${account.email} (${user.uid}) linked to RepFlow client ${client.id}`);
+    const session = await repflow().startSession(account.email);
+    if ("refused" in session) throw new Error(`No single RepFlow client with email ${account.email}. Is the RepFlow mock running with seed/business.json?`);
+    const { clientId } = session;
+    await db().collection("users").doc(user.uid).set({ repflowClientId: clientId, email: account.email, linkedAt: FieldValue.serverTimestamp() }, { merge: true });
+    console.log(`${account.email} (${user.uid}) linked to RepFlow client ${clientId}`);
   } else {
     console.log(`${account.email} (${user.uid}) role=${account.role}`);
   }

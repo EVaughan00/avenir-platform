@@ -1,6 +1,10 @@
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const isDate = (s: string) => DATE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+/** A real calendar date in YYYY-MM-DD form (2026-02-30 is not). */
+export function isDate(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  return DATE.test(s) && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
+}
 
 /** The calendar date (YYYY-MM-DD) now in the time zone. */
 export function todayIn(tz: string): string {

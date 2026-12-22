@@ -28,12 +28,13 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-line bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-5xl items-center gap-6 px-4 sm:px-6">
-          <Link href={nav[0].href} className="flex items-center gap-2.5 font-semibold tracking-tight">
-            <span className="grid size-8 place-items-center rounded-lg bg-primary text-sm text-on-primary">{brand.name.charAt(0)}</span>
-            <span className="hidden sm:inline">{brand.name}</span>
+        {/* On phones the nav wraps to its own row under the logo and Sign out. */}
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 px-4 sm:flex-nowrap sm:px-6">
+          <Link href={nav[0].href} className="flex h-16 min-w-0 items-center gap-2.5 font-semibold tracking-tight">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-sm text-on-primary">{brand.name.charAt(0)}</span>
+            <span className="truncate">{brand.name}</span>
           </Link>
-          <nav className="flex flex-1 gap-1 overflow-x-auto">
+          <nav className="order-last -mx-3 flex w-[calc(100%+1.5rem)] gap-1 overflow-x-auto pb-2 sm:order-none sm:mx-0 sm:w-auto sm:flex-1 sm:pb-0">
             {nav.map((item) => (
               <Link
                 key={item.href}
@@ -45,7 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-3">
             <span className="hidden max-w-48 truncate text-sm text-muted md:inline">{me?.displayName || me?.email}</span>
             <Button variant="secondary" size="sm" onClick={() => void signOut()}>
               Sign out

@@ -52,7 +52,7 @@ struct SignInView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(busy || !email.contains("@") || password.count < 6)
+                .disabled(!canSubmit)
 
                 Text("or").foregroundStyle(Brand.muted)
 
@@ -73,9 +73,12 @@ struct SignInView: View {
             }
             .padding(24)
         }
-        .background(Brand.background)
+        .onSubmit { if canSubmit { submit() } }
+        .background { Brand.background.ignoresSafeArea() }
         .onChange(of: isCreatingAccount) { error = nil }
     }
+
+    private var canSubmit: Bool { !busy && email.contains("@") && password.count >= 6 }
 
     private func field(@ViewBuilder _ content: () -> some View) -> some View {
         content()
@@ -97,6 +100,7 @@ struct SignInView: View {
                 }
             }
             .frame(height: 50)
+            .disabled(busy)
         } else {
             Button { error = AuthError.appleUnavailable.errorDescription } label: {
                 Label("Continue with Apple", systemImage: "apple.logo").frame(maxWidth: .infinity)

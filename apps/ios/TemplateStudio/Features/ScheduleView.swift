@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The next seven days of classes and appointments (`GET /v1/schedule`), with book and cancel.
+/// The next seven days of classes and appointments (`GET /v1/schedule`) in the business time zone, with book
+/// and cancel.
 struct ScheduleView: View {
     @Environment(AppModel.self) private var model
     @State private var sessions: [Session] = []
@@ -10,7 +11,9 @@ struct ScheduleView: View {
     @State private var error: String?
 
     private var days: [(day: Date, sessions: [Session])] {
-        Dictionary(grouping: sessions) { Calendar.current.startOfDay(for: $0.startsAt) }
+        var calendar = Calendar.current
+        calendar.timeZone = model.timeZone
+        return Dictionary(grouping: sessions) { calendar.startOfDay(for: $0.startsAt) }
             .map { ($0.key, $0.value.sorted { $0.startsAt < $1.startsAt }) }
             .sorted { $0.day < $1.day }
     }
@@ -18,7 +21,7 @@ struct ScheduleView: View {
     var body: some View {
         NavigationStack {
             List(days, id: \.day) { day in
-                Section(day.day.formatted(.dateTime.weekday(.wide).month().day())) {
+                Section(day.day.formatted(.dateTime.weekday(.wide).month().day().in(model.timeZone))) {
                     ForEach(day.sessions) { session in
                         row(session, booking: bookings.first { $0.sessionId == session.id && $0.isActive })
                     }
@@ -38,10 +41,11 @@ struct ScheduleView: View {
     }
 
     private func row(_ session: Session, booking: Booking?) -> some View {
-        HStack {
+        let time = Date.FormatStyle(date: .omitted, time: .shortened).in(model.timeZone)
+        return HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.name).font(.headline)
-                Text("\(session.startsAt.formatted(date: .omitted, time: .shortened)) – \(session.endsAt.formatted(date: .omitted, time: .shortened))")
+                Text("\(session.startsAt.formatted(time)) – \(session.endsAt.formatted(time))")
                     .font(.subheadline)
                 Text([session.staffName, session.location].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption)
@@ -56,18 +60,20 @@ struct ScheduleView: View {
             } else if let booking {
                 Button("Cancel", role: .destructive) { Task { await cancel(booking) } }
                     .buttonStyle(.bordered)
-            } else {
+                    .disabled(busyID != nil)
+            } else if model.me?.client != nil {
                 Button("Book") { Task { await book(session) } }
                     .buttonStyle(.borderedProminent)
-                    .disabled(session.spotsLeft == 0)
+                    .disabled(busyID != nil || session.spotsLeft == 0 || session.startsAt <= .now)
             }
         }
     }
 
+    /// The schedule is public; bookings need a RepFlow client, which an admin account may not have.
     private func load() async {
         do {
             async let sessions = model.api.schedule()
-            async let bookings = model.api.myBookings()
+            async let bookings = model.me?.client == nil ? [] : model.api.myBookings()
             (self.sessions, self.bookings) = try await (sessions, bookings)
         } catch is CancellationError {
             return

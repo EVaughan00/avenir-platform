@@ -1,11 +1,12 @@
 import { env } from "../config/env.js";
 import { RepFlow } from "./client.js";
 
-export { RepFlow } from "./client.js";
+export { RepFlow, type ClientIdentity } from "./client.js";
 
 let instance: RepFlow | undefined;
 
 export function repflow(): RepFlow {
-  instance ??= new RepFlow(env().REPFLOW_URL, env().REPFLOW_KEY);
+  const { REPFLOW_URL, REPFLOW_LOCATION, REPFLOW_APP_KEY, REPFLOW_LEAD_KEY } = env();
+  instance ??= new RepFlow({ url: REPFLOW_URL, location: REPFLOW_LOCATION, appKey: REPFLOW_APP_KEY, leadKey: REPFLOW_LEAD_KEY });
   return instance;
 }

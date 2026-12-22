@@ -36,8 +36,9 @@ fun ScheduleScreen(modifier: Modifier) {
     val state = rememberLoad {
         coroutineScope {
             val sessions = async { api.schedule() }
-            val bookings = async { api.myBookings() }
-            Schedule(sessions.await(), bookings.await().filter { it.status == "booked" }.associateBy { it.sessionId })
+            // Without a client record (an unverified email), the API refuses the bookings route.
+            val bookings = if (api.me().client == null) emptyList() else api.myBookings()
+            Schedule(sessions.await(), bookings.filter { it.status == "booked" }.associateBy { it.sessionId })
         }
     }
     val actions = rememberActionRunner()

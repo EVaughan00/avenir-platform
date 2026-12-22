@@ -10,7 +10,8 @@ import { useTimezone } from "@/lib/session";
 import type { Booking, Client } from "@/lib/types";
 
 export default function ClientDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  // useParams returns the segment still URL-encoded.
+  const id = decodeURIComponent(useParams<{ id: string }>().id);
   const timeZone = useTimezone();
   const { data, error, loading } = useQuery<{ client: Client; bookings: Booking[] }>(`/v1/admin/clients/${encodeURIComponent(id)}`);
 
@@ -33,8 +34,8 @@ export default function ClientDetailPage() {
               <Empty>No active packages.</Empty>
             ) : (
               <ul className="card divide-y divide-line">
-                {client.packages.map((p) => (
-                  <li key={`${p.offeringId}-${p.expiresAt}`} className="flex items-center justify-between gap-4 px-5 py-3.5">
+                {client.packages.map((p, i) => (
+                  <li key={`${p.offeringId}-${i}`} className="flex items-center justify-between gap-4 px-5 py-3.5">
                     <span className="font-medium">{p.name}</span>
                     <span className="text-sm text-muted tnum">
                       {p.remainingSessions == null ? "Unlimited" : `${p.remainingSessions} left`}

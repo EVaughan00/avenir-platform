@@ -13,7 +13,7 @@ const variants: Record<Variant, string> = {
   ghost: "text-ink hover:bg-tint",
 };
 
-export function buttonClass(variant: Variant = "primary", size: "sm" | "md" | "lg" = "md") {
+function buttonClass(variant: Variant = "primary", size: "sm" | "md" | "lg" = "md") {
   return cx(
     "inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition disabled:opacity-50",
     size === "lg" ? "h-11 px-5 text-[15px]" : size === "md" ? "h-10 px-4 text-sm" : "h-8 px-3 text-[13px]",
@@ -38,7 +38,7 @@ export function LinkButton({ href, variant, size, children }: { href: string; va
   );
 }
 
-export function Spinner({ className }: { className?: string }) {
+function Spinner({ className }: { className?: string }) {
   return <span aria-hidden className={cx("inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent", className)} />;
 }
 

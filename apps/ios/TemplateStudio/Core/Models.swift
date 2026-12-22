@@ -8,31 +8,37 @@ struct Money: Decodable, Hashable {
     let currency: String
 
     var formatted: String {
-        (Decimal(amount) / 100).formatted(.currency(code: currency))
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = currency.uppercased()
+        let value = Decimal(amount) / pow(10, formatter.maximumFractionDigits)
+        return formatter.string(from: value as NSDecimalNumber) ?? "\(value) \(currency)"
     }
 }
 
+struct Business: Decodable {
+    let name: String
+    let timezone: String
+}
+
 struct Offering: Decodable, Identifiable {
-    enum Kind: String, Decodable {
-        case intro, classPack = "class_pack", membership, appointment
-
-        var label: String {
-            switch self {
-            case .intro: "Intro offer"
-            case .classPack: "Class pack"
-            case .membership: "Membership"
-            case .appointment: "Appointment"
-            }
-        }
-    }
-
     let id: String
     let name: String
-    let kind: Kind
+    let kind: String
     let description: String?
     let price: Money
     let sessions: Int?
     let durationDays: Int?
+
+    var kindLabel: String {
+        switch kind {
+        case "intro": "Intro offer"
+        case "class_pack": "Class pack"
+        case "membership": "Membership"
+        case "appointment": "Appointment"
+        default: kind.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
 }
 
 struct Session: Decodable, Identifiable {
@@ -93,3 +99,12 @@ struct OfferingsResponse: Decodable { let offerings: [Offering] }
 struct ScheduleResponse: Decodable { let sessions: [Session] }
 struct BookingsResponse: Decodable { let bookings: [Booking] }
 struct CheckoutResponse: Decodable { let url: URL }
+
+extension Date.FormatStyle {
+    /// This style in another time zone, such as the business's.
+    func `in`(_ zone: TimeZone) -> Self {
+        var style = self
+        style.timeZone = zone
+        return style
+    }
+}

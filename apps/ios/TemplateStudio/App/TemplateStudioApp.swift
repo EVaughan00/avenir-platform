@@ -14,7 +14,6 @@ struct TemplateStudioApp: App {
             RootView()
                 .environment(model)
                 .tint(Brand.primary)
-                .foregroundStyle(Brand.text)
                 .onOpenURL { _ = model.auth.handle($0) }
                 .onAppear { model.auth.start() }
         }
@@ -35,6 +34,8 @@ struct RootView: View {
                 SignInView()
             case .failed(let message):
                 StartupErrorView(message: message)
+            case .ready where model.needsEmailVerification:
+                VerifyEmailView()
             case .ready:
                 TabView {
                     Tab("Schedule", systemImage: "calendar") { ScheduleView() }
@@ -59,7 +60,7 @@ private struct StartupErrorView: View {
             Text(message).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
             Button("Try again") { Task { await model.loadMe() } }
                 .buttonStyle(.borderedProminent)
-            Button("Sign out") { model.signOut() }
+            Button("Sign out") { model.auth.signOut() }
             if AppConfiguration.usesEmulator {
                 Text("Local build: is the API running on \(AppConfiguration.apiBaseURL.absoluteString)?")
                     .font(.footnote)
@@ -69,6 +70,46 @@ private struct StartupErrorView: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Brand.background)
+    }
+}
+
+private struct VerifyEmailView: View {
+    @Environment(AppModel.self) private var model
+    @State private var message: String?
+    @State private var busy = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Verify your email").font(.title2.bold())
+            Text("We sent a link to \(model.me?.email ?? "your email"). Open it, then come back here.")
+                .foregroundStyle(Brand.muted)
+                .multilineTextAlignment(.center)
+            Button("I've verified") {
+                run {
+                    try await model.checkEmailVerified()
+                    if model.needsEmailVerification { message = "Not verified yet. Open the link in the email first." }
+                }
+            }
+                .buttonStyle(.borderedProminent)
+            Button("Resend email") { run { try await model.auth.sendEmailVerification(); message = "Sent." } }
+            Button("Sign out") { model.auth.signOut() }
+            if let message {
+                Text(message).font(.footnote).foregroundStyle(Brand.muted)
+            }
+        }
+        .disabled(busy)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Brand.background)
+    }
+
+    private func run(_ action: @escaping @MainActor () async throws -> Void) {
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do { try await action() } catch { message = error.localizedDescription }
+        }
     }
 }
 

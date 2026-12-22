@@ -8,7 +8,8 @@
 //   TemplateStudio              Xcode target/scheme names and file names
 //   template-studio             slug: Firebase demo project id, npm root package name
 //   Template Studio             display name
-// The Kotlin source directory and any file or folder named after the placeholders are moved too.
+// The Kotlin source directory moves to the new package, and files and folders under apps/ named TemplateStudio are
+// renamed. This script, logs and build output are left alone.
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, renameSync, statSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
@@ -27,7 +28,8 @@ const { values } = parseArgs({
 
 const name = values.name?.trim();
 if (!name) fail('Missing --name, e.g. --name "Acme Fitness"');
-const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
+// ASCII identifiers: accents are dropped ("Café Luna" -> CafeLuna, cafe-luna).
+const words = name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean);
 const pascal = words.map((w) => w[0].toUpperCase() + w.slice(1)).join("");
 const slug = words.join("-").toLowerCase();
 const bundleId = values["bundle-id"] ?? `com.${slug.replaceAll("-", "")}.app`;
@@ -43,7 +45,8 @@ const replacements = [
 ];
 
 const skipDirs = new Set([".git", "node_modules", ".next", "build", ".gradle", ".kotlin", "DerivedData", ".vercel", ".emulator-data"]);
-const binary = /\.(png|jpe?g|gif|webp|ico|icns|jar|keystore|ttf|otf|woff2?|pdf|mp4|zip)$/i;
+const skipFiles = /\.(png|jpe?g|gif|webp|ico|icns|jar|keystore|ttf|otf|woff2?|pdf|mp4|zip|log)$/i;
+const self = fileURLToPath(import.meta.url);
 const dry = values["dry-run"];
 let edited = 0;
 
@@ -52,7 +55,7 @@ function walk(dir) {
     if (skipDirs.has(entry)) continue;
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) walk(path);
-    else if (!binary.test(entry)) rewrite(path);
+    else if (!skipFiles.test(entry) && path !== self) rewrite(path);
   }
 }
 

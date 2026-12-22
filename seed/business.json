@@ -1,145 +1,200 @@
 {
-  "studio": {
-    "id": "studio_template",
+  "location": {
+    "id": "5b0c8f4e-2d7a-4c1b-9e3f-7a6d1c2b3e40",
     "name": "Template Studio",
+    "slug": "template-studio",
     "timezone": "America/Denver",
     "phone": "+13035550100",
-    "email": "hello@template.test"
+    "email": "hello@template.test",
+    "payments_connected": true
   },
+  "referral_program": {
+    "enabled": true,
+    "friend_reward": { "kind": "percent_off", "value": 20, "package_ids": [], "expires_in_days": 30, "label": "20% off your first package" },
+    "referrer_reward": { "kind": "amount_off", "value": 2500, "package_ids": [], "expires_in_days": 90, "label": "$25 off your next package" },
+    "referrer_reward_trigger": "friend_first_purchase",
+    "share_url_template": "http://localhost:3410/?ref={code}"
+  },
+  "staff": [
+    {
+      "user_id": "u_maya",
+      "name": "Maya Chen",
+      "availability": [
+        { "weekday": 1, "start_time": "10:00", "end_time": "12:00" },
+        { "weekday": 1, "start_time": "13:00", "end_time": "14:00" },
+        { "weekday": 3, "start_time": "10:00", "end_time": "12:00" },
+        { "weekday": 3, "start_time": "13:00", "end_time": "14:00" }
+      ]
+    },
+    {
+      "user_id": "u_sam",
+      "name": "Sam Ortiz",
+      "availability": [
+        { "weekday": 0, "start_time": "12:00", "end_time": "13:00" },
+        { "weekday": 0, "start_time": "15:00", "end_time": "16:00" },
+        { "weekday": 2, "start_time": "12:00", "end_time": "13:00" },
+        { "weekday": 2, "start_time": "15:00", "end_time": "16:00" }
+      ]
+    }
+  ],
   "offerings": [
     {
-      "id": "off_intro_week",
+      "id": "off_strength",
+      "kind": "class",
+      "title": "Strength Foundations",
+      "description": "Barbell and dumbbell basics in a small group.",
+      "duration_minutes": 60,
+      "default_capacity": 12,
+      "staff_user_ids": ["u_maya"],
+      "location_room": "Main Floor",
+      "requires_entitlement": true,
+      "schedule": [{ "by_weekday": [0, 2, 4], "times": ["06:00", "17:30"] }]
+    },
+    {
+      "id": "off_mobility",
+      "kind": "class",
+      "title": "Mobility Flow",
+      "description": "Joint-by-joint mobility and breathing.",
+      "duration_minutes": 45,
+      "default_capacity": 10,
+      "staff_user_ids": ["u_sam"],
+      "location_room": "Studio B",
+      "requires_entitlement": true,
+      "schedule": [{ "by_weekday": [1, 3], "times": ["07:00", "18:00"] }]
+    },
+    {
+      "id": "off_community",
+      "kind": "class",
+      "title": "Saturday Community Class",
+      "description": "Free for everyone, members and friends.",
+      "duration_minutes": 60,
+      "default_capacity": 20,
+      "staff_user_ids": ["u_maya"],
+      "location_room": "Main Floor",
+      "requires_entitlement": false,
+      "schedule": [{ "by_weekday": [5], "times": ["09:00"] }]
+    },
+    {
+      "id": "off_stretch",
+      "kind": "class",
+      "title": "Sunday Stretch",
+      "description": "A slow class to end the week.",
+      "duration_minutes": 45,
+      "default_capacity": 2,
+      "staff_user_ids": ["u_sam"],
+      "location_room": "Studio B",
+      "requires_entitlement": true,
+      "schedule": [{ "by_weekday": [6], "times": ["10:00"] }]
+    },
+    {
+      "id": "off_coaching",
+      "kind": "appointment",
+      "title": "1:1 Coaching",
+      "description": "An hour with a coach, built around your goals.",
+      "duration_minutes": 60,
+      "staff_user_ids": ["u_maya", "u_sam"],
+      "location_room": "Coaching Room",
+      "requires_entitlement": true,
+      "accepted_package_ids": ["pkg_coaching_1"]
+    }
+  ],
+  "packages": [
+    {
+      "id": "pkg_intro_week",
       "name": "Intro Week",
-      "kind": "intro",
       "description": "Three classes in your first seven days.",
+      "kind": "one_time",
+      "session_credits": 3,
+      "validity_days": 7,
+      "grants_offering_ids": ["off_strength", "off_mobility", "off_stretch"],
       "price_cents": 2900,
       "currency": "usd",
-      "sessions": 3,
-      "duration_days": 7
+      "price_display": "$29"
     },
     {
-      "id": "off_class_pack_10",
+      "id": "pkg_class_pack_10",
       "name": "10 Class Pack",
-      "kind": "class_pack",
       "description": "Ten classes to use within 90 days.",
+      "kind": "one_time",
+      "session_credits": 10,
+      "validity_days": 90,
+      "grants_offering_ids": ["off_strength", "off_mobility", "off_stretch"],
       "price_cents": 19900,
       "currency": "usd",
-      "sessions": 10,
-      "duration_days": 90
+      "price_display": "$199"
     },
     {
-      "id": "off_unlimited",
-      "name": "Unlimited Membership",
-      "kind": "membership",
-      "description": "Every class, every week. Renews monthly.",
+      "id": "pkg_unlimited_30",
+      "name": "Unlimited 30 Days",
+      "description": "Every class for 30 days.",
+      "kind": "one_time",
+      "session_credits": null,
+      "validity_days": 30,
+      "grants_offering_ids": ["off_strength", "off_mobility", "off_stretch"],
       "price_cents": 14900,
       "currency": "usd",
-      "sessions": null,
-      "duration_days": 30
+      "price_display": "$149"
     },
     {
-      "id": "off_coaching_1on1",
+      "id": "pkg_coaching_1",
       "name": "1:1 Coaching Session",
-      "kind": "appointment",
-      "description": "An hour with a coach, built around your goals.",
+      "description": "One hour with a coach, to use within 60 days.",
+      "kind": "one_time",
+      "session_credits": 1,
+      "validity_days": 60,
+      "grants_offering_ids": ["off_coaching"],
       "price_cents": 8500,
       "currency": "usd",
-      "sessions": 1,
-      "duration_days": 60
-    }
-  ],
-  "class_templates": [
-    {
-      "name": "Strength Foundations",
-      "weekdays": [1, 3, 5],
-      "times": ["06:00", "17:30"],
-      "duration_minutes": 60,
-      "staff_name": "Maya Chen",
-      "location": "Main Floor",
-      "capacity": 12
+      "price_display": "$85"
     },
     {
-      "name": "Mobility Flow",
-      "weekdays": [2, 4],
-      "times": ["07:00", "18:00"],
-      "duration_minutes": 45,
-      "staff_name": "Sam Ortiz",
-      "location": "Studio B",
-      "capacity": 10
-    },
-    {
-      "name": "Saturday Community Class",
-      "weekdays": [6],
-      "times": ["09:00"],
-      "duration_minutes": 60,
-      "staff_name": "Maya Chen",
-      "location": "Main Floor",
-      "capacity": 20
-    },
-    {
-      "name": "Sunday Stretch",
-      "weekdays": [0],
-      "times": ["10:00"],
-      "duration_minutes": 45,
-      "staff_name": "Sam Ortiz",
-      "location": "Studio B",
-      "capacity": 2
-    }
-  ],
-  "appointment_templates": [
-    {
-      "name": "1:1 Coaching",
-      "weekdays": [2, 4],
-      "times": ["10:00", "11:00", "13:00"],
-      "duration_minutes": 60,
-      "staff_name": "Maya Chen",
-      "location": "Coaching Room"
-    },
-    {
-      "name": "1:1 Coaching",
-      "weekdays": [1, 3],
-      "times": ["12:00", "15:00"],
-      "duration_minutes": 60,
-      "staff_name": "Sam Ortiz",
-      "location": "Coaching Room"
+      "id": "pkg_monthly",
+      "name": "Monthly Membership",
+      "description": "Every class, renewing monthly. Sign up at the front desk.",
+      "kind": "recurring",
+      "recurring_interval": "month",
+      "session_credits": null,
+      "validity_days": null,
+      "grants_all": true,
+      "price_cents": null,
+      "price_display": "$139/month"
     }
   ],
   "clients": [
     {
-      "id": "cl_jordan",
+      "client_id": "c_jordan",
       "first_name": "Jordan",
       "last_name": "Rivera",
       "email": "client@template.test",
       "phone": "+13035550111",
-      "status": "member",
-      "packages": [{ "offering_id": "off_class_pack_10", "remaining_sessions": 7, "expires_in_days": 60 }]
+      "entitlements": [
+        { "package_id": "pkg_class_pack_10", "starts_days_ago": 30, "credits_used": 3 },
+        { "package_id": "pkg_coaching_1", "starts_days_ago": 2, "credits_used": 0 }
+      ]
     },
     {
-      "id": "cl_priya",
+      "client_id": "c_priya",
       "first_name": "Priya",
       "last_name": "Patel",
       "email": "priya@example.com",
       "phone": "+13035550122",
-      "status": "trial",
-      "packages": [{ "offering_id": "off_intro_week", "remaining_sessions": 2, "expires_in_days": 5 }]
+      "entitlements": [{ "package_id": "pkg_intro_week", "starts_days_ago": 2, "credits_used": 1 }]
     },
     {
-      "id": "cl_marcus",
+      "client_id": "c_marcus",
       "first_name": "Marcus",
       "last_name": "Lee",
       "email": null,
       "phone": "+13035550133",
-      "status": "lead",
-      "packages": []
+      "entitlements": []
     },
     {
-      "id": "cl_dana",
+      "client_id": "c_dana",
       "first_name": "Dana",
       "last_name": "Brooks",
       "email": "dana@example.com",
       "phone": "+13035550144",
-      "status": "inactive",
-      "packages": []
+      "entitlements": [{ "package_id": "pkg_intro_week", "starts_days_ago": 60, "credits_used": 3 }]
     }
   ]
 }

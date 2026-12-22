@@ -1,7 +1,14 @@
 const env = (value: string | undefined) => value?.trim() || undefined;
+const dev = (url: string) => (process.env.NODE_ENV === "development" ? url : "");
 
-/** API origin, read on the server only. */
-export const apiUrl = (env(process.env.API_URL) ?? "http://localhost:8810").replace(/\/+$/, "");
+/** API origin, read on the server only. Local development falls back to the API's dev server. */
+export const apiUrl = (env(process.env.API_URL) ?? dev("http://localhost:8810")).replace(/\/+$/, "");
 
-/** The web app, where "Book a class" and "Sign in" go. */
-export const appUrl = (env(process.env.NEXT_PUBLIC_APP_URL) ?? "http://localhost:3410").replace(/\/+$/, "");
+/** The web app, where "Sign in" goes. Local development falls back to the web app's dev server. */
+export const appUrl = (env(process.env.NEXT_PUBLIC_APP_URL) ?? dev("http://localhost:3410")).replace(/\/+$/, "");
+
+/** This site's public origin, for canonical URLs, the sitemap and structured data. */
+export const siteUrl = (env(process.env.NEXT_PUBLIC_SITE_URL) ?? (process.env.NODE_ENV === "development" ? "http://localhost:3411" : "https://avenirsolutions.tech")).replace(/\/+$/, "");
+
+/** Path prefix when the site is served under a subpath (e.g. `/platform`); empty at the domain root. */
+export const basePath = (env(process.env.NEXT_PUBLIC_BASE_PATH) ?? "").replace(/\/+$/, "");

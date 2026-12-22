@@ -12,7 +12,7 @@ npm run dev:api                            # http://localhost:8810
 npm run seed                               # demo accounts (needs the emulators and the mock)
 ```
 
-The seed creates `admin@template.test` (admin) and `client@template.test` (linked to the mock's member Jordan Rivera), both with password `template-123`. Rerunning it is safe.
+The seed creates `admin@template.test` (admin) and `client@template.test` (linked to the mock's client Jordan Rivera, who holds a class pack and a coaching session), both with password `template-123`. Rerunning it is safe. The mock resets its data when it restarts; rerun the seed afterwards.
 
 `npm run admin:grant -- --email someone@example.com [--revoke]` sets or removes the `role: "admin"` custom claim. The person's apps see it after their ID token refreshes.
 
@@ -25,20 +25,30 @@ npm test -w @template/api                  # runs against the RepFlow mock in-pr
 
 | Variable | Default with `APP_ENV=local` | Meaning |
 |---|---|---|
-| `APP_ENV` | | `local` or `prod` (the default when unset). `local` fills in the defaults in this table and mounts `/v1/dev/*`. |
+| `APP_ENV` | | `local` or `prod` (the default when unset). `local` fills in the defaults in this table and mounts `/v1/dev/*`; it is refused on Vercel. |
 | `PORT` | `8810` | Local server port. |
 | `FIREBASE_PROJECT_ID` | `demo-template-studio` | Firebase project whose ID tokens are accepted. |
-| `FIREBASE_SERVICE_ACCOUNT` | | Service-account JSON, raw or base64. Needed on Vercel. |
-| `FIREBASE_AUTH_EMULATOR_HOST` | `127.0.0.1:9619` | Auth emulator. Unset in production. |
-| `FIRESTORE_EMULATOR_HOST` | `127.0.0.1:8406` | Firestore emulator. Unset in production. |
-| `REPFLOW_URL` | `http://localhost:8811` | RepFlow API base. |
-| `REPFLOW_KEY` | `rfl_local_dev` | The studio's RepFlow integration key. `npm run business:create` writes it for a real studio. |
+| `FIREBASE_SERVICE_ACCOUNT` | | The Admin SDK service-account key: its JSON, or the base64 of it. Required in prod, and its `project_id` must equal `FIREBASE_PROJECT_ID`. |
+| `FIREBASE_AUTH_EMULATOR_HOST` | `127.0.0.1:9619` | Auth emulator. The API refuses to start with it set outside `APP_ENV=local`. |
+| `FIRESTORE_EMULATOR_HOST` | `127.0.0.1:8406` | Firestore emulator. Refused outside `APP_ENV=local`, as above. |
+| `REPFLOW_URL` | `http://localhost:8811` | RepFlow API origin. |
+| `REPFLOW_LOCATION` | `template-studio` | The studio's RepFlow location, by slug or id. |
+| `REPFLOW_APP_KEY` | `rfk_local_dev` | A RepFlow booking API server key (`rfk_`). Optional, see below. |
+| `REPFLOW_LEAD_KEY` | `rfl_local_dev` | A RepFlow lead webhook key (`rfl_`). |
 | `PUBLIC_API_URL` | `http://localhost:8810` | This API's public base URL. Checkout from a mobile app returns through `/v1/checkout/return` here. |
 | `WEB_BASE_URL` | `http://localhost:3410` | Where checkout returns when the app passes no `returnUrl`. |
 | `CORS_ORIGINS` | `http://localhost:3410,http://localhost:3411` | Comma-separated browser origins (web app, site). An http(s) checkout `returnUrl` must be on one of these or on `WEB_BASE_URL`. |
 | `APP_URL_SCHEMES` | `com.example.templatestudio` (all environments) | Comma-separated custom URL schemes of the mobile apps. A checkout `returnUrl` with any other non-http(s) scheme is refused. |
 
+The four `REPFLOW_` defaults point at the mock and apply only when `REPFLOW_URL` is unset, so a local API pointed at a real RepFlow never sends it the mock's keys. In prod, `REPFLOW_URL`, `PUBLIC_API_URL` and `WEB_BASE_URL` must be https. The API checks all of this when it starts and refuses to boot on a problem, naming the variable.
+
+`npm run business:create` writes `REPFLOW_URL`, `REPFLOW_LOCATION` and `REPFLOW_LEAD_KEY` for a real studio and prints how to mint the server key.
+
 The API holds no payment keys. Each studio connects its payment processor in RepFlow, and `POST /v1/checkout` asks RepFlow for the hosted checkout page.
+
+### Running without a server key
+
+RepFlow server keys need RepFlow PR #19. Until a RepFlow has them, deploy without `REPFLOW_APP_KEY`. The API boots and serves `GET /v1/health`, `POST /v1/leads` and `GET /v1/checkout/return`; every route that needs RepFlow's booking API, `GET /v1/me` included, answers `503` with code `unavailable` and a message naming `REPFLOW_APP_KEY`. A `REPFLOW_APP_KEY` that is set must still start with `rfk_`.
 
 ## Layout
 
@@ -48,9 +58,25 @@ The API holds no payment keys. Each studio connects its payment processor in Rep
 | `src/config/env.ts` | Environment, validated with zod. |
 | `src/middleware/auth.ts` | Firebase ID token verification and the admin guard. |
 | `src/accounts.ts` | Links a Firebase account to its RepFlow client (`users/{uid}.repflowClientId`). |
-| `src/repflow/` | The RepFlow client: snake_case wire shapes in, API types out, RepFlow errors mapped to API errors. |
+| `src/repflow/client.ts` | The RepFlow client: booking API calls, server sessions and the access token cache (`tokens.ts`). |
+| `src/repflow/map.ts`, `session-id.ts`, `errors.ts` | RepFlow shapes to API types, the opaque session ids, RepFlow error codes to API errors. |
 | `src/routes/` | Public, signed-in, admin and dev routes. |
 
 ## Deploy
 
-Create a Vercel project with root directory `apps/api` (framework preset: Hono). Set `APP_ENV=prod`, `PUBLIC_API_URL`, `APP_URL_SCHEMES`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT`, `REPFLOW_URL`, `REPFLOW_KEY`, `WEB_BASE_URL` and `CORS_ORIGINS` for the production web and site origins. Then `vercel deploy --prod` from `apps/api`, or push to the connected branch.
+Create a Vercel project with root directory `apps/api` (framework preset: Hono). `src/index.ts` is the function; `vercel.json` pins it to `iad1` with a 30-second limit. Leave `APP_ENV` unset and set these for Production:
+
+| Variable | Value |
+|---|---|
+| `FIREBASE_PROJECT_ID` | The production Firebase project id |
+| `FIREBASE_SERVICE_ACCOUNT` | That project's Admin SDK key JSON, or its base64 (`base64 -i key.json`) |
+| `REPFLOW_URL` | RepFlow's https origin |
+| `REPFLOW_LOCATION` | The studio's location slug or id |
+| `REPFLOW_LEAD_KEY` | The location's `rfl_` lead webhook key |
+| `REPFLOW_APP_KEY` | The `rfk_` server key, once RepFlow has server keys (until then, leave it unset) |
+| `PUBLIC_API_URL` | This API's https URL |
+| `WEB_BASE_URL` | The web app's https URL |
+| `CORS_ORIGINS` | The web app's and marketing site's origins, comma-separated |
+| `APP_URL_SCHEMES` | Only if the mobile apps' scheme differs from the default |
+
+Do not set `FIREBASE_AUTH_EMULATOR_HOST`, `FIRESTORE_EMULATOR_HOST` or `APP_ENV=local`: the API refuses to start with them. Then `vercel deploy --prod` from `apps/api`, or push to the connected branch, and check `GET /v1/health`.

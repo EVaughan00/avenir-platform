@@ -11,8 +11,10 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** 0 = Sunday. */
-export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/** ISO weekday as RepFlow counts it: Monday = 0 to Sunday = 6. */
+export const isoWeekday = (date: string) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 
 function offsetMinutes(tz: string, at: Date): number {
   const name = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" })
@@ -23,11 +25,18 @@ function offsetMinutes(tz: string, at: Date): number {
   return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
 }
 
-/** ISO 8601 with the zone's offset for a local wall time, e.g. 2026-12-22T06:00:00-07:00. */
-export function zonedIso(date: string, time: string, tz: string, plusMinutes = 0): string {
+/** The instant of a local wall time (HH:MM) on a date in the time zone. */
+export function localToUtc(date: string, time: string, tz: string): Date {
   const [h = 0, mi = 0] = time.split(":").map(Number);
-  const wall = Date.parse(`${date}T00:00:00Z`) + (h * 60 + mi + plusMinutes) * 60_000;
-  const offset = offsetMinutes(tz, new Date(wall - offsetMinutes(tz, new Date(wall)) * 60_000));
-  const abs = Math.abs(offset);
-  return `${new Date(wall).toISOString().slice(0, 19)}${offset < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+  const wall = Date.parse(`${date}T${pad(h)}:${pad(mi)}:00Z`);
+  return new Date(wall - offsetMinutes(tz, new Date(wall - offsetMinutes(tz, new Date(wall)) * 60_000)) * 60_000);
+}
+
+/** UTC ISO 8601 without fractional seconds, as RepFlow (pydantic) writes whole-second datetimes. */
+export const iso = (d: Date | number) => new Date(d).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** A real calendar date in YYYY-MM-DD form (2026-02-30 is not), as pydantic parses `date`. */
+export function isDate(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
 }

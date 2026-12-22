@@ -5,7 +5,7 @@ The web app, the marketing site and both mobile apps talk only to this API. The 
 - Base URL locally: `http://localhost:8810` (Android emulator: `http://10.0.2.2:8810`).
 - JSON in and out, camelCase fields, ISO 8601 timestamps with offset.
 - Signed-in routes take `Authorization: Bearer <Firebase ID token>`.
-- Errors: `{ "error": { "code": "not_found", "message": "Human readable" } }` with a matching HTTP status. Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `upstream_error`.
+- Errors: `{ "error": { "code": "not_found", "message": "Human readable" } }` with a matching HTTP status. Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `upstream_error`, `unavailable` (the deployment's RepFlow connection is not set up: no app key, in which case only health and leads work, or RepFlow refused the key or location).
 - Roles come from the Firebase custom claim `role`: `admin` or absent (client).
 
 ## Types
@@ -70,9 +70,9 @@ type Me = { uid: string; email: string | null; displayName: string | null; role:
 | GET | `/v1/business` | | `Business` |
 | GET | `/v1/offerings` | | `{ offerings: Offering[] }` |
 | GET | `/v1/schedule` | `from`, `to` (YYYY-MM-DD, both inclusive, at most 31 days apart; default today to 7 days ahead) | `{ sessions: Session[] }` |
-| POST | `/v1/leads` | `{ firstName, lastName?, email?, phone?, source, fields?: {label, value}[] }`; needs email or phone | `201 { clientId, created: true }` or `200 { clientId, created: false }` |
+| POST | `/v1/leads` | `{ firstName, lastName?, email?, phone?, source, fields?: {label, value}[] }`; needs email or phone | `202 { received: true }` |
 
-`/v1/leads` is what the landing page's forms call. The API forwards it to RepFlow's lead webhook, so RepFlow owns follow-up (SMS, email, campaigns).
+`/v1/leads` is what the landing page's forms call. The API forwards it to RepFlow's lead webhook, so RepFlow owns follow-up (SMS, email, campaigns). The response is the same whether or not the person is already a client, so the public form does not reveal who is.
 
 ## Signed-in routes
 
@@ -80,11 +80,13 @@ type Me = { uid: string; email: string | null; displayName: string | null; role:
 |---|---|---|---|
 | GET | `/v1/me` | | `Me` |
 | GET | `/v1/me/bookings` | | `{ bookings: Booking[] }` upcoming first |
-| POST | `/v1/bookings` | `{ sessionId }` | `201 Booking` (`409 conflict` when full or already booked) |
+| POST | `/v1/bookings` | `{ sessionId }` | `201 Booking` (`409 conflict` when full, already booked or already started) |
 | DELETE | `/v1/bookings/:id` | | `204` (only the caller's own booking) |
 | POST | `/v1/checkout` | `{ offeringId, returnUrl? }` | `{ url }` to open in a browser |
 
-`GET /v1/me` links the Firebase account to a RepFlow client the first time it is called: it looks the client up by email and, if there is none, creates one through the lead webhook with source `App sign-up`. The link is stored at `users/{uid}`. `client` is `null` only when the account has no email.
+`GET /v1/me` links the Firebase account to a RepFlow client the first time it is called, and again if the linked client is gone from RepFlow: it opens a RepFlow server session for the account's email, which finds that client or creates a lead (lead source `RepFlow: Branded App`) named from the Firebase display name. It does this only when the account's email is verified (`email_verified` in the ID token; always true for Google and Apple). The link is stored at `users/{uid}`.
+
+`client` is `null` when the account has no email, when its email is not verified, when several RepFlow clients share the email, or for an admin with no client record. The other signed-in routes then return `400 bad_request` with a message saying which.
 
 ## Admin routes (`role: admin`)
 
@@ -101,10 +103,17 @@ Payments run through RepFlow. Each studio connects its own processor (Stripe tod
 
 `POST /v1/checkout` resolves the caller's RepFlow client and asks RepFlow for a hosted checkout page for the offering. The app opens the returned `url`. When the client pays, the processor notifies RepFlow, which records the sale and grants the package; the next `GET /v1/me` shows it. If the studio has not connected a processor, the call returns `409 conflict`.
 
-`returnUrl` is where the browser lands after paying or cancelling. Without one, it is the web app's root (`WEB_BASE_URL`).
+`returnUrl` is where the browser lands after paying or cancelling. Without one, it is the web app's root (`WEB_BASE_URL`). The API adds a `checkout` query parameter, replacing any already there, so the page can tell the outcome apart:
+
+| Outcome | Return URL |
+|---|---|
+| Paid | `returnUrl` with `checkout=success`, e.g. `http://localhost:3410/?checkout=success` |
+| Cancelled | `returnUrl` with `checkout=cancelled` |
+
+`checkout=success` means the client finished paying. The package appears once RepFlow records the payment, usually by the next `GET /v1/me`.
 
 - **Web:** an http(s) URL on one of the API's allowed web origins (`CORS_ORIGINS` or `WEB_BASE_URL`). Any other origin returns `400 bad_request`.
-- **Mobile:** an app deep link whose scheme is in `APP_URL_SCHEMES` (default `com.example.templatestudio`), e.g. `com.example.templatestudio://checkout`. Processors only redirect to http(s), so the API hands RepFlow `${PUBLIC_API_URL}/v1/checkout/return?to=<encoded returnUrl>`, which redirects to the deep link. Any other scheme returns `400 bad_request`.
+- **Mobile:** an app deep link whose scheme is in `APP_URL_SCHEMES` (default `com.example.templatestudio`), e.g. `com.example.templatestudio://checkout`. Processors only redirect to http(s), so the API hands RepFlow `${PUBLIC_API_URL}/v1/checkout/return?to=<encoded deep link>`, which redirects to the deep link with its `checkout` parameter, e.g. `com.example.templatestudio://checkout?checkout=cancelled`. Any other scheme returns `400 bad_request`.
 
 | Method | Path | Query | Response |
 |---|---|---|---|

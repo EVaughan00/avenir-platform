@@ -39,6 +39,8 @@ Seeded logins (password `template-123`):
 
 The Auth emulator fakes Google and Apple: the popup lets you pick or create a test account.
 
+Email sign-up sends a verification email. An unverified account whose email matches an existing studio client sees a "Verify your email" screen until it is verified. The emulator sends no email: it prints the verification link in its log and in the Emulator UI (Authentication tab).
+
 ## Checks
 
 ```sh

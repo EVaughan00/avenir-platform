@@ -2,8 +2,9 @@
 
 /* Brand values arrive as --brand-* variables on <html> (lib/brand.ts, from brand.config.json). */
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-inter-tight), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-primary: var(--brand-primary);
   --color-on-primary: var(--brand-on-primary);
@@ -17,6 +18,8 @@
   --color-line-strong: color-mix(in srgb, var(--brand-text) 22%, transparent);
   --color-tint: color-mix(in srgb, var(--brand-primary) 6%, var(--brand-background));
   --color-danger: #B3403A;
+  /* Avenir's bright logo blue. Decorative only: it is too light for text on white. */
+  --color-sky: #1FA2E8;
 }
 
 @layer base {
@@ -27,37 +30,91 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
   }
-  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
-  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-  ::selection { background: color-mix(in srgb, var(--color-accent) 25%, transparent); }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.03em; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; border-radius: 4px; }
+  .on-dark :focus-visible { outline-color: var(--color-sky); }
+  ::selection { background: color-mix(in srgb, var(--color-sky) 30%, transparent); }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn:hover { transform: none; }
+  }
 }
 
 @layer components {
-  .wrap { width: 100%; max-width: 72rem; margin-inline: auto; padding-inline: 1.25rem; }
+  .wrap { width: 100%; max-width: 74rem; margin-inline: auto; padding-inline: 1.25rem; }
   @media (min-width: 640px) { .wrap { padding-inline: 2rem; } }
   .section { padding-block: 5rem; }
   @media (min-width: 768px) { .section { padding-block: 7rem; } }
 
-  .eyebrow { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-accent); }
-  .heading { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.08; font-weight: 700; }
+  .eyebrow { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-primary); }
+  .heading { font-size: clamp(2rem, 4.2vw, 3.25rem); line-height: 1.05; font-weight: 700; }
+
+  .card { background: var(--color-surface); border-radius: 1.25rem; box-shadow: 0 0 0 1px var(--color-line), 0 1px 2px rgb(13 23 38 / 0.04); }
 
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
     height: 3rem; padding-inline: 1.5rem; border-radius: 999px;
     font-weight: 600; font-size: 0.9375rem; white-space: nowrap;
-    transition: transform 0.15s, opacity 0.15s, background-color 0.15s;
+    transition: transform 0.15s, opacity 0.15s, background-color 0.15s, box-shadow 0.15s;
   }
   .btn:hover { transform: translateY(-1px); }
   .btn:disabled { opacity: 0.6; transform: none; cursor: progress; }
   .btn-sm { height: 2.5rem; padding-inline: 1.125rem; font-size: 0.875rem; }
-  .btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
-  .btn-accent { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary { background: var(--color-primary); color: var(--color-on-primary); box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--color-primary) 60%, transparent); }
+  .btn-primary:hover { background: color-mix(in srgb, var(--color-primary) 88%, black); }
   .btn-outline { box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-ink); }
   .btn-outline:hover { background: var(--color-surface); }
+  .btn-light { background: white; color: var(--color-accent); }
 
   .input {
     width: 100%; background: var(--color-background); border: 1px solid var(--color-line-strong);
     border-radius: 0.75rem; padding: 0.7rem 0.9rem; font-size: 1rem; outline: none;
   }
+  .input::placeholder { color: var(--color-muted); opacity: 0.8; }
   .input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
+
+  /* Hero backdrop: a faint grid that fades out toward the bottom. */
+  .hero-grid {
+    background-image:
+      linear-gradient(var(--color-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, black 30%, transparent 75%);
+  }
+
+  /* The struck "White label": a real <del>, with the line drawn as a bar so it can be thick, angled and animated. */
+  .struck {
+    position: relative; display: inline-block; text-decoration: none;
+    color: var(--color-muted);
+  }
+  .struck::after {
+    content: ""; position: absolute; left: -0.06em; right: -0.06em; top: 54%;
+    height: 0.1em; border-radius: 999px; background: var(--color-sky);
+    transform: rotate(-4deg) scaleX(1); transform-origin: left center;
+    animation: strike 0.55s cubic-bezier(0.65, 0, 0.35, 1) 0.35s both;
+  }
+  @keyframes strike { from { transform: rotate(-4deg) scaleX(0); } }
+  @media (prefers-reduced-motion: reduce) { .struck::after { animation: none; } }
+  @media (forced-colors: active) {
+    .struck { text-decoration: line-through; }
+    .struck::after { display: none; }
+  }
+
+  /* Client logos: an infinite marquee. The track holds two identical halves and slides by one half per loop. */
+  .marquee {
+    overflow: hidden;
+    mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+  }
+  .marquee-track { display: flex; width: max-content; animation: marquee 48s linear infinite; }
+  .marquee-half { display: flex; gap: 1.25rem; padding-right: 1.25rem; }
+  .marquee:hover .marquee-track,
+  .marquee:focus-within .marquee-track,
+  .marquee[data-paused="true"] .marquee-track { animation-play-state: paused; }
+  @keyframes marquee { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .marquee { mask-image: none; }
+    .marquee-track { animation: none; width: auto; justify-content: center; }
+    .marquee-half { flex-wrap: wrap; justify-content: center; padding-right: 0; }
+    .marquee-repeat { display: none; }
+  }
 }

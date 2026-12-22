@@ -20,12 +20,16 @@ enum APIError: LocalizedError {
 final class APIClient {
     private let baseURL: URL
     private let idToken: () async throws -> String
+    private let unauthorized: () -> Void
 
-    init(baseURL: URL, idToken: @escaping () async throws -> String) {
+    /// `unauthorized` runs on a 401: the API rejected the ID token (expired session, revoked or disabled account).
+    init(baseURL: URL, idToken: @escaping () async throws -> String, unauthorized: @escaping () -> Void) {
         self.baseURL = baseURL
         self.idToken = idToken
+        self.unauthorized = unauthorized
     }
 
+    func business() async throws -> Business { try await get("v1/business") }
     func me() async throws -> Me { try await get("v1/me") }
     func myBookings() async throws -> [Booking] { (try await get("v1/me/bookings") as BookingsResponse).bookings }
     func schedule() async throws -> [Session] { (try await get("v1/schedule") as ScheduleResponse).sessions }
@@ -66,6 +70,7 @@ final class APIClient {
             throw Task.isCancelled ? CancellationError() : APIError.transport
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { unauthorized() }
         guard (200..<300).contains(status) else { throw Self.serverError(status: status, data: data) }
         return data
     }

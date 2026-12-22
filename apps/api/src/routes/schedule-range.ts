@@ -11,7 +11,7 @@ export async function scheduleRange(c: Context): Promise<{ from: string; to: str
   let to = c.req.query("to");
   if (from !== undefined && !isDate(from)) throw badRequest("from must be YYYY-MM-DD");
   if (to !== undefined && !isDate(to)) throw badRequest("to must be YYYY-MM-DD");
-  from ??= todayIn((await repflow().studio()).timezone);
+  from ??= todayIn(await repflow().timezone());
   to ??= addDays(from, 7);
   const days = daysBetween(from, to);
   if (days < 0) throw badRequest("to must not be before from");

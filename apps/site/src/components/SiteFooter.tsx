@@ -1,15 +1,20 @@
 import Link from "next/link";
+import { BrandMark } from "@/components/BrandMark";
 import { content } from "@/content";
 import { brand } from "@/lib/brand";
 import { appUrl } from "@/lib/env";
 
 export function SiteFooter() {
+  const { email } = content.contact;
   return (
-    <footer className="bg-primary text-on-primary">
+    <footer className="on-dark bg-accent text-on-accent">
       <div className="wrap flex flex-col gap-10 py-14 md:flex-row md:justify-between">
         <div className="max-w-xs">
-          <p className="font-display text-xl font-bold">{brand.name}</p>
-          <p className="mt-2 text-sm opacity-75">{content.footer.note}</p>
+          <BrandMark />
+          <p className="mt-3 text-sm opacity-75">{content.footer.note}</p>
+          <a href={`mailto:${email}`} className="mt-4 inline-block text-sm underline-offset-4 opacity-90 hover:underline">
+            {email}
+          </a>
         </div>
         <nav className="grid grid-cols-2 gap-x-12 gap-y-2.5 text-sm" aria-label="Footer">
           {content.nav.map((l) => (
@@ -17,8 +22,11 @@ export function SiteFooter() {
               {l.label}
             </Link>
           ))}
+          <Link href="/#contact" className="opacity-80 hover:opacity-100">
+            {content.contactLink}
+          </Link>
           <a href={`${appUrl}/sign-in`} className="opacity-80 hover:opacity-100">
-            Sign in
+            {content.signIn}
           </a>
           <Link href="/privacy" className="opacity-80 hover:opacity-100">
             Privacy

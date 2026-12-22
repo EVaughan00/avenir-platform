@@ -23,7 +23,7 @@ struct AccountView: View {
                         if packages.isEmpty {
                             Text("No packages yet. Buy one in Offerings.").foregroundStyle(Brand.muted)
                         }
-                        ForEach(packages, id: \.self) { package in
+                        ForEach(Array(packages.enumerated()), id: \.offset) { _, package in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(package.name).font(.headline)
                                 Text(summary(package)).font(.caption).foregroundStyle(Brand.muted)
@@ -44,14 +44,14 @@ struct AccountView: View {
                     ForEach(upcoming) { booking in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(booking.name).font(.headline)
-                            Text(booking.startsAt.formatted(.dateTime.weekday(.wide).month().day().hour().minute()))
+                            Text(booking.startsAt.formatted(.dateTime.weekday(.wide).month().day().hour().minute().in(model.timeZone)))
                                 .font(.caption)
                                 .foregroundStyle(Brand.muted)
                         }
                     }
                 }
                 Section {
-                    Button("Sign out", role: .destructive) { model.signOut() }
+                    Button("Sign out", role: .destructive) { model.auth.signOut() }
                 }
             }
             .brandBackground()
@@ -65,13 +65,13 @@ struct AccountView: View {
     private func summary(_ package: ClientPackage) -> String {
         let remaining = package.remainingSessions.map { $0 == 1 ? "1 session left" : "\($0) sessions left" } ?? "Unlimited"
         guard let expiresAt = package.expiresAt else { return remaining }
-        return "\(remaining) · expires \(expiresAt.formatted(date: .abbreviated, time: .omitted))"
+        return "\(remaining) · expires \(expiresAt.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).in(model.timeZone)))"
     }
 
     private func load() async {
         do {
             async let me: Void = model.refreshMe()
-            async let bookings = model.api.myBookings()
+            async let bookings = model.me?.client == nil ? [] : model.api.myBookings()
             (_, self.bookings) = try await (me, bookings)
         } catch is CancellationError {
             return

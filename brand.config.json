@@ -1,12 +1,12 @@
 {
-  "name": "Template Studio",
-  "tagline": "Strength, coaching and community in one place.",
+  "name": "Avenir",
+  "tagline": "Custom software, made for how you work.",
   "colors": {
-    "primary": "#1F3A5F",
-    "accent": "#E07A5F",
-    "background": "#FAF8F5",
+    "primary": "#1576B5",
+    "accent": "#0B2540",
+    "background": "#F5F8FB",
     "surface": "#FFFFFF",
-    "text": "#1B1B1F",
-    "muted": "#6B6B76"
+    "text": "#0D1726",
+    "muted": "#556274"
   }
 }

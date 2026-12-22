@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,8 +56,14 @@ private fun Home() {
     val app = LocalApp.current
     var tab by rememberSaveable { mutableStateOf(Tab.Schedule) }
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(app.checkoutReturns) {
-        if (app.checkoutReturns > 0) tab = Tab.Account
+    // A fresh Account after a paid checkout, so `/v1/me` shows the new package.
+    var accountKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(app.checkoutPaid) {
+        if (app.checkoutPaid) {
+            app.checkoutPaid = false
+            tab = Tab.Account
+            accountKey++
+        }
     }
     Scaffold(
         topBar = { TopAppBar(title = { Text(tab.title) }) },
@@ -79,8 +86,7 @@ private fun Home() {
             when (tab) {
                 Tab.Schedule -> ScheduleScreen(modifier)
                 Tab.Offerings -> OfferingsScreen(modifier)
-                // A fresh Account after each checkout return, so `/v1/me` shows the new package.
-                Tab.Account -> key(app.checkoutReturns) { AccountScreen(modifier) }
+                Tab.Account -> key(accountKey) { AccountScreen(modifier) }
             }
         }
     }

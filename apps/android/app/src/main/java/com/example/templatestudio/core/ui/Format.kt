@@ -28,8 +28,11 @@ object Format {
 
     fun date(iso: String): String = OffsetDateTime.parse(iso).format(date)
 
+    /** RepFlow sends lowercase ISO codes ("usd"). An unknown code shows as "49.00 XYZ". */
     fun money(money: Money): String {
-        val currency = Currency.getInstance(money.currency)
+        val code = money.currency.uppercase()
+        val currency = runCatching { Currency.getInstance(code) }.getOrNull()
+            ?: return "${BigDecimal.valueOf(money.amount, 2).toPlainString()} $code"
         return NumberFormat.getCurrencyInstance().apply { this.currency = currency }
             .format(BigDecimal.valueOf(money.amount, currency.defaultFractionDigits.coerceAtLeast(0)))
     }

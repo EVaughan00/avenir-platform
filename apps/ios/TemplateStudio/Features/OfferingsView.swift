@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What the studio sells (`GET /v1/offerings`). Buy opens the provider's hosted checkout from
 /// `POST /v1/checkout` in an ephemeral web authentication session, which closes when the checkout
-/// redirects to the app's return URL.
+/// redirects to the app's return URL with `checkout=success` or `checkout=cancelled`.
 struct OfferingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
@@ -63,7 +63,7 @@ struct OfferingsView: View {
     }
 
     private func details(_ offering: Offering) -> String {
-        var parts = [offering.kind.label]
+        var parts = [offering.kindLabel]
         if let sessions = offering.sessions { parts.append(sessions == 1 ? "1 session" : "\(sessions) sessions") }
         if let days = offering.durationDays { parts.append("valid \(days) days") }
         return parts.joined(separator: " · ")
@@ -85,13 +85,17 @@ struct OfferingsView: View {
         defer { busyID = nil }
         do {
             let page = try await model.api.checkout(offeringId: offering.id, returnUrl: AppConfiguration.checkoutReturnURL)
-            _ = try await webAuthenticationSession.authenticate(
+            let returned = try await webAuthenticationSession.authenticate(
                 using: page,
                 callback: .customScheme(AppConfiguration.callbackScheme),
                 preferredBrowserSession: .ephemeral,
                 additionalHeaderFields: [:]
             )
+            let outcome = URLComponents(url: returned, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "checkout" }?.value
+            guard outcome == "success" else { return }
             completed = true
+            try? await model.refreshMe()
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
         } catch {

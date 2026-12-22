@@ -20,6 +20,8 @@ export default function SchedulePage() {
 
   const booked = new Map((bookings.data?.bookings ?? []).filter((b) => b.status === "booked").map((b) => [b.sessionId, b]));
   const days = byDay(schedule.data?.sessions ?? [], timeZone);
+  // Book and Cancel depend on knowing what is already booked.
+  const canAct = bookings.data !== undefined && pending === null;
 
   async function act(sessionId: string, action: () => Promise<unknown>) {
     setPending(sessionId);
@@ -39,7 +41,7 @@ export default function SchedulePage() {
     <div>
       <PageHeader title="Schedule" subtitle={`Times shown in ${timeZone.replace(/_/g, " ")}.`} action={<WeekNav label={week.label} onPrev={week.prev} onNext={week.next} prevDisabled={!week.canGoBack} />} />
       <div className="space-y-6">
-        <Notice>{actionError}</Notice>
+        <Notice>{actionError || (bookings.error ? errorText(bookings.error) : "")}</Notice>
         {schedule.error ? (
           <Notice>{errorText(schedule.error)}</Notice>
         ) : schedule.loading && !schedule.data ? (
@@ -55,24 +57,24 @@ export default function SchedulePage() {
                   const booking = booked.get(s.id);
                   const started = new Date(s.startsAt).getTime() <= now;
                   return (
-                    <li key={s.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4">
-                      <div className="w-40 shrink-0 text-sm font-medium tnum">{timeRange(s.startsAt, s.endsAt, timeZone)}</div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                    <li key={s.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-5 py-4 sm:grid-cols-[10rem_minmax(0,1fr)_auto_6rem] sm:gap-x-5">
+                      <div className="text-sm font-medium tnum">{timeRange(s.startsAt, s.endsAt, timeZone)}</div>
+                      <div className="min-w-0 max-sm:order-1 max-sm:col-span-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="font-medium">{s.name}</span>
                           {s.kind === "appointment" && <Badge>Appointment</Badge>}
                           {booking && <Badge tone="primary">Booked</Badge>}
                         </div>
                         <div className="text-sm text-muted">{[s.staffName, s.location].filter(Boolean).join(" · ")}</div>
                       </div>
-                      <div className="text-sm text-muted tnum">{s.spotsLeft > 0 ? `${s.spotsLeft} of ${s.capacity} open` : "Full"}</div>
-                      <div className="w-24 text-right">
+                      <div className="text-sm text-muted tnum max-sm:order-2 max-sm:col-span-2">{s.spotsLeft > 0 ? `${s.spotsLeft} of ${s.capacity} open` : "Full"}</div>
+                      <div className="text-right">
                         {booking ? (
-                          <Button variant="secondary" size="sm" busy={pending === s.id} disabled={started || pending !== null} onClick={() => act(s.id, () => api(`/v1/bookings/${booking.id}`, { method: "DELETE" }))}>
+                          <Button variant="secondary" size="sm" busy={pending === s.id} disabled={started || !canAct} onClick={() => act(s.id, () => api(`/v1/bookings/${booking.id}`, { method: "DELETE" }))}>
                             Cancel
                           </Button>
                         ) : (
-                          <Button size="sm" busy={pending === s.id} disabled={started || s.spotsLeft === 0 || pending !== null} onClick={() => act(s.id, () => api("/v1/bookings", { method: "POST", body: { sessionId: s.id } }))}>
+                          <Button size="sm" busy={pending === s.id} disabled={started || s.spotsLeft === 0 || !canAct} onClick={() => act(s.id, () => api("/v1/bookings", { method: "POST", body: { sessionId: s.id } }))}>
                             Book
                           </Button>
                         )}

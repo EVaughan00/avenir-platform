@@ -52,8 +52,8 @@ final class AuthModel {
     private(set) var user: FirebaseAuth.User?
     private(set) var isReady = false
     @ObservationIgnored private var handle: AuthStateDidChangeListenerHandle?
-    /// Holds back the new user until its display name is set, so the first /v1/me sees the name.
-    @ObservationIgnored private var isCreatingAccount = false
+    /// Holds back a new user until its display name is in the ID token, so the first /v1/me sees the name.
+    @ObservationIgnored private var isSettingUpUser = false
     @ObservationIgnored private var appleNonce: String?
 
     var isGoogleAvailable: Bool { AppConfiguration.googleClientID != nil }
@@ -64,7 +64,7 @@ final class AuthModel {
         guard handle == nil else { return }
         handle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             MainActor.assumeIsolated {
-                guard let self, !self.isCreatingAccount else { return }
+                guard let self, !self.isSettingUpUser else { return }
                 self.user = user
                 self.isReady = true
             }
@@ -76,16 +76,37 @@ final class AuthModel {
     }
 
     func createAccount(name: String, email: String, password: String) async throws {
-        isCreatingAccount = true
-        defer { isCreatingAccount = false }
-        let created = try await Auth.auth().createUser(withEmail: email, password: password).user
-        if !name.isEmpty {
-            let change = created.createProfileChangeRequest()
+        try await setUpUser(name: name) {
+            let created = try await Auth.auth().createUser(withEmail: email, password: password).user
+            try? await created.sendEmailVerification()
+            return created
+        }
+    }
+
+    func sendEmailVerification() async throws {
+        try await Auth.auth().currentUser?.sendEmailVerification()
+    }
+
+    /// Picks up a verification made in the email link: reloads the user and puts `email_verified` in a new ID token.
+    func reloadUser() async throws {
+        guard let current = Auth.auth().currentUser else { return }
+        try await current.reload()
+        _ = try await current.getIDTokenResult(forcingRefresh: true)
+        user = Auth.auth().currentUser
+    }
+
+    /// Signs in with `signIn`, then sets the display name (when there is none yet) before publishing the user.
+    private func setUpUser(name: String, _ signIn: () async throws -> FirebaseAuth.User) async throws {
+        isSettingUpUser = true
+        defer { isSettingUpUser = false }
+        let signedIn = try await signIn()
+        if !name.isEmpty, signedIn.displayName?.isEmpty ?? true {
+            let change = signedIn.createProfileChangeRequest()
             change.displayName = name
             try? await change.commitChanges()
-            _ = try? await created.getIDTokenResult(forcingRefresh: true)
+            _ = try? await signedIn.getIDTokenResult(forcingRefresh: true)
         }
-        user = created
+        user = signedIn
     }
 
     func signInWithGoogle() async throws {
@@ -117,7 +138,9 @@ final class AuthModel {
             throw AuthError.missingToken
         }
         let credential = OAuthProvider.appleCredential(withIDToken: token, rawNonce: nonce, fullName: apple.fullName)
-        user = try await Auth.auth().signIn(with: credential).user
+        // Apple sends the name only on the first sign-in.
+        let name = apple.fullName.map { PersonNameComponentsFormatter().string(from: $0) } ?? ""
+        try await setUpUser(name: name) { try await Auth.auth().signIn(with: credential).user }
     }
 
     func idToken() async throws -> String {
@@ -128,14 +151,14 @@ final class AuthModel {
     func handle(_ url: URL) -> Bool { GIDSignIn.sharedInstance.handle(url) }
 
     func signOut() {
-        try? Auth.auth().signOut()
+        guard (try? Auth.auth().signOut()) != nil else { return }
         GIDSignIn.sharedInstance.signOut()
         user = nil
     }
 
     /// Random string Firebase checks against the SHA-256 that Apple embeds in the identity token.
     private static func randomNonce(length: Int = 32) -> String {
-        let charset = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        let charset = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-._")
         return String((0..<length).map { _ in charset.randomElement()! })
     }
 }

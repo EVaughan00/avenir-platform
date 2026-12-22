@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Empty, Loading, Notice, PageHeader } from "@/components/ui";
 import { api, errorText, useQuery } from "@/lib/api";
 import { money, offeringKind, offeringTerms } from "@/lib/format";
@@ -11,12 +11,21 @@ export default function OfferingsPage() {
   const [pending, setPending] = useState<string | null>(null);
   const [buyError, setBuyError] = useState("");
 
+  // Back from the hosted checkout can restore this page from the back-forward cache with a Buy still pending.
+  useEffect(() => {
+    const reset = (event: PageTransitionEvent) => {
+      if (event.persisted) setPending(null);
+    };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+
   async function buy(offeringId: string) {
     setPending(offeringId);
     setBuyError("");
     try {
-      // The provider sends the buyer back here once the hosted checkout is done.
-      const { url } = await api<{ url: string }>("/v1/checkout", { method: "POST", body: { offeringId, returnUrl: `${window.location.origin}/?checkout=complete` } });
+      // The API adds `checkout=success` or `checkout=cancelled` to the return URL.
+      const { url } = await api<{ url: string }>("/v1/checkout", { method: "POST", body: { offeringId, returnUrl: `${window.location.origin}/` } });
       window.location.assign(url);
     } catch (err) {
       setBuyError(errorText(err));

@@ -13,5 +13,5 @@ export const firebaseConfig = {
 
 export const authEmulator = env(process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR);
 
-/** Sign-in works once a Firebase project is configured (or the emulator is in use). */
+/** Sign-in needs a Firebase API key and project id. The emulator accepts any API key. */
 export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);

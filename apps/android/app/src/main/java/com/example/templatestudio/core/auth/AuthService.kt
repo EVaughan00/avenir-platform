@@ -35,14 +35,30 @@ class AuthService(private val auth: FirebaseAuth = FirebaseAuth.getInstance()) {
     }
 
     /** An ID token for the API, refreshed by Firebase when it's close to expiring. Null when signed out. */
-    suspend fun idToken(): String? = auth.currentUser?.getIdToken(false)?.await()?.token
+    suspend fun idToken(): String? = wrap { auth.currentUser?.getIdToken(false)?.await()?.token }
 
     suspend fun signIn(email: String, password: String) {
         wrap { auth.signInWithEmailAndPassword(email.trim(), password).await() }
     }
 
     suspend fun createAccount(email: String, password: String) {
-        wrap { auth.createUserWithEmailAndPassword(email.trim(), password).await() }
+        wrap { auth.createUserWithEmailAndPassword(email.trim(), password).await().user?.sendEmailVerification()?.await() }
+    }
+
+    /** False for an email account that hasn't opened its verification link yet. */
+    val emailVerified: Boolean get() = auth.currentUser?.isEmailVerified == true
+
+    suspend fun sendVerificationEmail() {
+        wrap { auth.currentUser?.sendEmailVerification()?.await() }
+    }
+
+    /** Picks up a verification done in the browser: reloads the user and gets a token carrying `email_verified`. */
+    suspend fun refreshVerification() {
+        wrap {
+            val user = auth.currentUser ?: return@wrap
+            user.reload().await()
+            user.getIdToken(true).await()
+        }
     }
 
     /** Google through Credential Manager. Returns quietly when the user cancels. */
@@ -56,6 +72,8 @@ class AuthService(private val auth: FirebaseAuth = FirebaseAuth.getInstance()) {
             return
         } catch (_: NoCredentialException) {
             throw AuthFailure("No Google account is signed in on this device.")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw AuthFailure("Google sign-in didn't work: ${e.message}")
         }
@@ -72,8 +90,8 @@ class AuthService(private val auth: FirebaseAuth = FirebaseAuth.getInstance()) {
         val provider = OAuthProvider.newBuilder("apple.com").setScopes(listOf("email", "name")).build()
         try {
             auth.pendingAuthResult?.await() ?: auth.startActivityForSignInWithProvider(activity, provider).await()
-        } catch (e: FirebaseAuthException) {
-            if (e.errorCode == "ERROR_WEB_CONTEXT_CANCELED") return
+        } catch (e: FirebaseException) {
+            if ((e as? FirebaseAuthException)?.errorCode == "ERROR_WEB_CONTEXT_CANCELED") return
             val hint = if (AppConfig.emulatorHost != null) " Apple needs a real Firebase project; use email on the emulator." else ""
             throw AuthFailure("Sign in with Apple didn't work: ${e.message}$hint")
         }
@@ -81,7 +99,7 @@ class AuthService(private val auth: FirebaseAuth = FirebaseAuth.getInstance()) {
 
     fun signOut() = auth.signOut()
 
-    private suspend fun wrap(block: suspend () -> Unit) = try {
+    private suspend fun <T> wrap(block: suspend () -> T): T = try {
         block()
     } catch (e: FirebaseAuthException) {
         throw AuthFailure(friendly(e))

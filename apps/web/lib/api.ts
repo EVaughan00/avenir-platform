@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiBaseUrl } from "@/lib/env";
 import { firebaseAuth } from "@/lib/firebase";
 
@@ -46,23 +46,23 @@ export function errorText(error: unknown): string {
 /** Fetches a GET route; `path` null skips. Keeps the last result on screen while a new one loads. */
 export function useQuery<T>(path: string | null) {
   const [result, setResult] = useState<{ path: string; data?: T; error?: unknown } | null>(null);
+  // A response for a path that is no longer current (the week changed mid-request) is dropped.
+  const currentPath = useRef(path);
+  useEffect(() => {
+    currentPath.current = path;
+  }, [path]);
 
-  const load = useCallback(async (p: string, isLive: () => boolean = () => true) => {
+  const load = useCallback(async (p: string) => {
     try {
       const data = await api<T>(p);
-      if (isLive()) setResult({ path: p, data });
+      if (currentPath.current === p) setResult({ path: p, data });
     } catch (error) {
-      if (isLive()) setResult((prev) => ({ path: p, data: prev?.data, error }));
+      if (currentPath.current === p) setResult((prev) => ({ path: p, data: prev?.data, error }));
     }
   }, []);
 
   useEffect(() => {
-    if (path === null) return;
-    let live = true;
-    void load(path, () => live);
-    return () => {
-      live = false;
-    };
+    if (path !== null) void load(path);
   }, [path, load]);
 
   /** Loads the route again; resolves once the new result is in. */

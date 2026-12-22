@@ -4,7 +4,7 @@ import { FirebaseError } from "firebase/app";
 import { GoogleAuthProvider, OAuthProvider, signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Button, buttonClass, cx, Field, Loading, Notice } from "@/components/ui";
+import { Button, Field, Loading, Notice } from "@/components/ui";
 import { brand } from "@/lib/brand";
 import { firebaseConfigured } from "@/lib/env";
 import { firebaseAuth } from "@/lib/firebase";
@@ -19,8 +19,9 @@ function message(error: unknown): string {
       case "auth/invalid-credential":
       case "auth/wrong-password":
       case "auth/user-not-found":
-      case "auth/invalid-email":
         return "Wrong email or password.";
+      case "auth/invalid-email":
+        return "Please check your email address.";
       case "auth/email-already-in-use":
         return "That email already has an account. Sign in instead.";
       case "auth/weak-password":
@@ -76,7 +77,7 @@ export default function SignInPage() {
         <div className="mb-8 text-center">
           <span className="mx-auto grid size-11 place-items-center rounded-xl bg-primary text-lg font-semibold text-on-primary">{brand.name.charAt(0)}</span>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">{mode === "signup" ? "Create your account" : `Sign in to ${brand.name}`}</h1>
-          <p className="mt-1 text-sm text-muted">Book classes, manage your packages and more.</p>
+          <p className="mt-1 text-sm text-muted">Book appointments and classes, and manage your packages.</p>
         </div>
 
         {!firebaseConfigured ? (
@@ -86,12 +87,12 @@ export default function SignInPage() {
         ) : (
           <div className="card space-y-5 p-6">
             <div className="space-y-2.5">
-              <button type="button" disabled={working} onClick={() => popup(new GoogleAuthProvider())} className={cx(buttonClass("secondary", "lg"), "w-full")}>
+              <Button variant="secondary" size="lg" className="w-full" disabled={working} onClick={() => popup(new GoogleAuthProvider())}>
                 <GoogleLogo /> Continue with Google
-              </button>
-              <button type="button" disabled={working} onClick={() => popup(new OAuthProvider("apple.com"))} className={cx(buttonClass("secondary", "lg"), "w-full")}>
+              </Button>
+              <Button variant="secondary" size="lg" className="w-full" disabled={working} onClick={() => popup(new OAuthProvider("apple.com"))}>
                 <AppleLogo /> Continue with Apple
-              </button>
+              </Button>
             </div>
 
             <div className="flex items-center gap-3 text-xs text-muted">

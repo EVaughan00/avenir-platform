@@ -5,7 +5,7 @@ A starting point for a client's branded studio: a marketing site, a web app for 
 ```
 apps/api/             TypeScript API (Hono) for Vercel; Firebase Auth and Firestore; talks to RepFlow
 apps/web/             Next.js web app: client schedule, bookings and purchases, and the admin area
-apps/site/            Next.js marketing site; its forms create leads in RepFlow
+apps/site/            Next.js marketing site (Avenir's own landing page); its enquiry form creates leads in RepFlow
 apps/ios/             SwiftUI app (XcodeGen)
 apps/android/         Kotlin and Jetpack Compose app
 tools/repflow-mock/   Local stand-in for RepFlow and the payment processor
@@ -57,7 +57,7 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
 | Script | What it does |
 |---|---|
 | `npm run kickoff -- --name "Acme Fitness" [--bundle-id com.acme.app]` | Renames the template's identity across every app |
-| `npm run business:create` | Sets the business identity, and with `--repflow-dir` creates the studio and its key in RepFlow |
+| `npm run business:create` | Sets the business identity, and with `--repflow-dir` creates the location and its lead key in RepFlow |
 | `npm run dev` | Mock, API, web app and site in watch mode (`dev:api`, `dev:web`, `dev:site`, `dev:repflow` run one) |
 | `npm run emulators` | Firebase Auth and Firestore emulators |
 | `npm run seed` | Demo accounts in the Auth emulator |
@@ -76,7 +76,7 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
      --repflow-dir ~/Projects/repflow-live-fastapi --env dev --repflow-url https://<repflow-api-host>
    ```
 
-   This runs RepFlow's `create_studio.py` (interactive), mints the studio's `rfl_` integration key and writes `REPFLOW_URL` and `REPFLOW_KEY` into `apps/api/.env`. Without `--repflow-dir` it only updates the local demo business.
+   This runs RepFlow's `create_location.py` (interactive; skip it with `--location-id` and `--location-slug` for an existing location), mints the location's `rfl_` lead key and writes `REPFLOW_URL`, `REPFLOW_LOCATION` and `REPFLOW_LEAD_KEY` into `apps/api/.env`. It then prints the call the location owner makes to mint the server app key (`REPFLOW_APP_KEY`). Without `--repflow-dir` it only updates the local demo business.
 5. The studio owner connects their Stripe account in RepFlow under Settings → Payments.
 6. Create the Firebase project, enable Google, Apple and email/password sign-in, and follow the deploy notes in each app's README.
 

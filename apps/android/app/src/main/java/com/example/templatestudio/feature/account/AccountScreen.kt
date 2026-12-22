@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -25,10 +26,10 @@ import com.example.templatestudio.core.net.ClientPackage
 import com.example.templatestudio.core.net.Me
 import com.example.templatestudio.core.ui.Format
 import com.example.templatestudio.core.ui.Loaded
+import com.example.templatestudio.core.ui.LocalSnackbar
 import com.example.templatestudio.core.ui.rememberActionRunner
 import com.example.templatestudio.core.ui.rememberLoad
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import java.time.OffsetDateTime
 
 private class Account(val me: Me, val bookings: List<Booking>)
 
@@ -37,20 +38,32 @@ private class Account(val me: Me, val bookings: List<Booking>)
 fun AccountScreen(modifier: Modifier) {
     val app = LocalApp.current
     val state = rememberLoad {
-        coroutineScope {
-            val me = async { app.api.me() }
-            val bookings = async { app.api.myBookings() }
-            Account(me.await(), bookings.await().filter { it.status == "booked" })
-        }
+        val me = app.api.me()
+        // Without a client record (an unverified email), the API refuses the bookings route.
+        val bookings = if (me.client == null) emptyList() else app.api.myBookings()
+        val now = OffsetDateTime.now()
+        Account(me, bookings.filter { it.status == "booked" && OffsetDateTime.parse(it.startsAt).isAfter(now) })
     }
     val actions = rememberActionRunner()
+    val snackbar = LocalSnackbar.current
 
     Column(modifier.fillMaxSize()) {
         Column(Modifier.weight(1f)) {
             Loaded(state) { account ->
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Profile(account.me) }
-                    section("Packages", account.me.client?.packages.orEmpty(), empty = "No packages yet. Buy one under Offerings.") {
+                    val client = account.me.client
+                    if (client == null) {
+                        if (!app.auth.emailVerified) item {
+                            VerifyEmail(
+                                busy = actions.running != null,
+                                onResend = { actions.run("resend") { app.auth.sendVerificationEmail(); snackbar.showSnackbar("Verification email sent.") } },
+                                onVerified = { actions.run("verified") { app.auth.refreshVerification(); state.reload() } },
+                            )
+                        }
+                        return@LazyColumn
+                    }
+                    section("Packages", client.packages, empty = "No packages yet. Buy one under Offerings.") {
                         PackageCard(it)
                     }
                     section("Upcoming bookings", account.bookings, empty = "Nothing booked. Find a class under Schedule.") { booking ->
@@ -75,6 +88,23 @@ private fun Profile(me: Me) {
         client?.let { Text(Format.label(it.status), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
         if (me.role == "admin") {
             Text("Admin tools are on the web app.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun VerifyEmail(busy: Boolean, onResend: () -> Unit, onVerified: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Verify your email", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Open the link we sent to your email to connect your studio account, then come back here.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onVerified, enabled = !busy) { Text("I've verified") }
+                TextButton(onClick = onResend, enabled = !busy) { Text("Resend email") }
+            }
         }
     }
 }

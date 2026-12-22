@@ -1,8 +1,10 @@
 import type { Money, Offering } from "@/lib/types";
 
 export function money({ amount, currency }: Money): string {
-  const value = amount / 100;
-  return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: Number.isInteger(value) ? 0 : 2 }).format(value);
+  // `amount` is in minor units; most currencies have two decimals, some (JPY) none.
+  const decimals = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  const value = amount / 10 ** decimals;
+  return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: Number.isInteger(value) ? 0 : decimals }).format(value);
 }
 
 export function time(iso: string, timeZone: string): string {

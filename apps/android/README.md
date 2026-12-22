@@ -29,7 +29,12 @@ Only debug builds allow cleartext traffic, and only to `10.0.2.2`. On Android 17
 
 Create an account with email and password on the sign-in screen. Google and Apple need a real Firebase project and show an error message against the emulator.
 
-The `local` payment provider returns checkout URLs on `localhost`, which inside the Android emulator is the phone itself. Debug builds rewrite `localhost` and `127.0.0.1` to `10.0.2.2` before opening them (`AppConfig.reachable`).
+Checkout runs in the browser, which sees the local stack's own URLs: the RepFlow mock's payment page on `localhost:8811` and the API's return bounce on `localhost:8810`. Inside the emulator `localhost` is the phone, so forward both ports to the Mac once per emulator boot:
+
+```bash
+adb reverse tcp:8810 tcp:8810
+adb reverse tcp:8811 tcp:8811
+```
 
 ## Layout
 
@@ -47,8 +52,8 @@ app/src/debug/ Local network permission and the cleartext exception for 10.0.2.2
 
 - **Sign in.** Email and password (sign in or create account), Google through Credential Manager, Apple through Firebase's web flow (`OAuthProvider("apple.com")`).
 - **Schedule.** `GET /v1/schedule` for the next seven days, grouped by day. Book (`POST /v1/bookings`), or Cancel (`DELETE /v1/bookings/:id`) for sessions in `GET /v1/me/bookings`.
-- **Offerings.** `GET /v1/offerings`. Buy calls `POST /v1/checkout` with `returnUrl` `com.example.templatestudio://checkout` and opens the returned URL in a Custom Tab. After payment the provider redirects to that link, which the main activity handles: the Custom Tab closes, Account opens and reloads `/v1/me` with the new package.
-- **Account.** `GET /v1/me` (name, status, packages), upcoming bookings with Cancel, and sign out.
+- **Offerings.** `GET /v1/offerings`. Buy calls `POST /v1/checkout` with `returnUrl` `com.example.templatestudio://checkout` and opens the returned URL in a Custom Tab. After paying or cancelling, the provider redirects to that link with `checkout=success` or `checkout=cancelled`, which the main activity handles: the Custom Tab closes, and after a payment Account opens and reloads `/v1/me` with the new package.
+- **Account.** `GET /v1/me` (name, status, packages), upcoming bookings with Cancel, and sign out. An email sign-up gets a verification email. While `client` is null and the email is unverified (the email belongs to an existing studio client), Account shows "Verify your email" with Resend and "I've verified", which reloads the Firebase user, refreshes the ID token and reloads `/v1/me`.
 
 ## Branding
 

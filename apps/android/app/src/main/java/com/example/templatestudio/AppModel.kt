@@ -1,7 +1,7 @@
 package com.example.templatestudio
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.example.templatestudio.core.auth.AuthService
@@ -12,13 +12,8 @@ class AppModel {
     val auth = AuthService()
     val api = Api(token = auth::idToken)
 
-    /** Counts returns from checkout, so Account opens and reloads `/v1/me` with the new package. */
-    var checkoutReturns by mutableIntStateOf(0)
-        private set
-
-    fun onCheckoutReturn() {
-        checkoutReturns++
-    }
+    /** Set when the browser returns from a paid checkout; the tabs open a fresh Account and clear it. */
+    var checkoutPaid by mutableStateOf(false)
 }
 
 val LocalApp = staticCompositionLocalOf<AppModel> { error("No AppModel") }

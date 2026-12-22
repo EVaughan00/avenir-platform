@@ -1,10 +1,9 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { clientIdOf, linkedClient } from "../accounts.js";
-import { checkoutReturnUrl } from "../checkout-return.js";
-import { notFound } from "../lib/errors.js";
+import { clientOf, linkedClient } from "../accounts.js";
+import { checkoutReturnUrls } from "../checkout-return.js";
 import { parseBody } from "../lib/validate.js";
-import { currentUser, type AppEnv } from "../middleware/auth.js";
+import { currentUser, requireUser, type AppEnv } from "../middleware/auth.js";
 import { repflow } from "../repflow/index.js";
 import type { Booking, Me } from "../types.js";
 
@@ -15,32 +14,31 @@ export function upcomingFirst(bookings: Booking[], now = Date.now()): Booking[] 
   return [...upcoming, ...past];
 }
 
+/** The caller's own routes. Each one takes requireUser itself, so an unknown /v1 path stays a 404 rather than a 401. */
 export const meRoutes = new Hono<AppEnv>()
-  .get("/me", async (c) => {
+  .get("/me", requireUser, async (c) => {
     const user = currentUser(c);
     const me: Me = { uid: user.uid, email: user.email, displayName: user.displayName, role: user.role, client: await linkedClient(user) };
     return c.json(me);
   })
-  .get("/me/bookings", async (c) => {
-    const clientId = await clientIdOf(currentUser(c));
-    return c.json({ bookings: upcomingFirst(await repflow().clientBookings(clientId)) });
+  .get("/me/bookings", requireUser, async (c) => {
+    const who = await clientOf(currentUser(c));
+    return c.json({ bookings: upcomingFirst(await repflow().myBookings(who)) });
   })
-  .post("/bookings", async (c) => {
+  .post("/bookings", requireUser, async (c) => {
     const { sessionId } = await parseBody(c, z.object({ sessionId: z.string().min(1) }));
-    const clientId = await clientIdOf(currentUser(c));
-    return c.json(await repflow().book(clientId, sessionId), 201);
+    const who = await clientOf(currentUser(c));
+    return c.json(await repflow().book(who, sessionId), 201);
   })
-  .delete("/bookings/:id", async (c) => {
-    const id = c.req.param("id");
-    const clientId = await clientIdOf(currentUser(c));
-    const own = (await repflow().clientBookings(clientId)).some((b) => b.id === id);
-    if (!own) throw notFound("Booking not found");
-    await repflow().cancelBooking(id);
+  .delete("/bookings/:id", requireUser, async (c) => {
+    const who = await clientOf(currentUser(c));
+    // RepFlow cancels only the signed-in client's own bookings; anyone else's is BOOKING_NOT_FOUND (404).
+    await repflow().cancelBooking(who, c.req.param("id"));
     return c.body(null, 204);
   })
-  .post("/checkout", async (c) => {
+  .post("/checkout", requireUser, async (c) => {
     const body = await parseBody(c, z.object({ offeringId: z.string().min(1), returnUrl: z.string().optional() }));
-    const returnUrl = checkoutReturnUrl(body.returnUrl);
-    const clientId = await clientIdOf(currentUser(c));
-    return c.json(await repflow().checkout({ clientId, offeringId: body.offeringId, successUrl: returnUrl, cancelUrl: returnUrl }));
+    const urls = checkoutReturnUrls(body.returnUrl);
+    const who = await clientOf(currentUser(c));
+    return c.json(await repflow().checkout(who, { offeringId: body.offeringId, ...urls }));
   });

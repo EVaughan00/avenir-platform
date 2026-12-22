@@ -11,7 +11,7 @@ import type { Booking } from "@/lib/types";
 export default function HomePage() {
   const { me } = useSession();
   const router = useRouter();
-  const checkoutDone = useSearchParams().get("checkout") === "complete";
+  const checkout = useSearchParams().get("checkout");
   const isAdmin = me?.role === "admin";
 
   useEffect(() => {
@@ -24,8 +24,9 @@ export default function HomePage() {
   return (
     <div className="space-y-10">
       <PageHeader title={firstName ? `Hi, ${firstName}` : "Welcome"} subtitle="Your upcoming sessions and packages." action={<LinkButton href="/schedule">Book a session</LinkButton>} />
-      {checkoutDone && <Notice tone="success">Thanks for your purchase. Your package shows here as soon as the payment is confirmed.</Notice>}
-      {!me?.client && <Notice tone="info">Your account has no email address, so it isn&apos;t linked to a studio profile yet. Contact the studio to finish setting it up.</Notice>}
+      {checkout === "success" && <Notice tone="success">Thanks for your purchase. Your package shows here as soon as the payment is confirmed.</Notice>}
+      {checkout === "cancelled" && <Notice tone="info">Checkout cancelled. You haven&apos;t been charged.</Notice>}
+      {!me?.client && !me?.email && <Notice tone="info">Your account has no email address, so it isn&apos;t linked to a client profile yet. Contact us to finish setting it up.</Notice>}
       <UpcomingBookings />
       <Packages />
     </div>
@@ -80,8 +81,8 @@ function Packages() {
         <Empty>No active packages. Pick one from the offerings to start booking.</Empty>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {packages.map((p) => (
-            <div key={`${p.offeringId}-${p.expiresAt}`} className="card p-5">
+          {packages.map((p, i) => (
+            <div key={`${p.offeringId}-${i}`} className="card p-5">
               <div className="font-medium">{p.name}</div>
               <div className="mt-4 text-3xl font-semibold tracking-tight tnum">{p.remainingSessions ?? "∞"}</div>
               <div className="text-sm text-muted">{p.remainingSessions == null ? "Unlimited sessions" : p.remainingSessions === 1 ? "session left" : "sessions left"}</div>

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Serve the site under a path such as /platform when another site owns the domain's root.
+  basePath: process.env.NEXT_PUBLIC_BASE_PATH?.trim().replace(/\/+$/, "") || undefined,
   async headers() {
     return [
       {

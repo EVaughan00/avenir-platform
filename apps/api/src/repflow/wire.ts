@@ -1,54 +1,145 @@
-/** RepFlow's snake_case shapes (docs/repflow.md). */
+/** RepFlow public booking API v1 shapes, snake_case as RepFlow sends them (RepFlow `docs/booking-api.md`). */
 
-export interface RfStudio {
+/** `GET ""`, the location root. */
+export interface RfLocation {
   id: string;
   name: string;
+  slug: string | null;
   timezone: string;
-  phone: string | null;
-  email: string | null;
 }
 
+export interface RfStaffRef {
+  user_id: string;
+  name: string;
+}
+
+/** `GET /offerings`: a bookable class or appointment type. */
 export interface RfOffering {
   id: string;
-  name: string;
-  kind: "intro" | "class_pack" | "membership" | "appointment";
-  description: string | null;
-  price_cents: number;
-  currency: string;
-  sessions: number | null;
-  duration_days: number | null;
+  kind: "class" | "appointment";
+  title: string;
+  description: string;
+  duration_minutes: number;
+  price_display: string | null;
+  requires_entitlement: boolean;
+  staff: RfStaffRef[];
+  location_room: string | null;
 }
 
+/** `GET /packages`. `price_cents` and `currency` come with RepFlow PR #18 (studio payments). */
+export interface RfPackage {
+  id: string;
+  name: string;
+  description: string;
+  kind: "one_time" | "recurring";
+  session_credits: number | null;
+  validity_days: number | null;
+  recurring_interval: string | null;
+  grants_all: boolean;
+  grants_offering_ids: string[];
+  price_display: string | null;
+  purchase_url: string | null;
+  price_cents?: number | null;
+  currency?: string;
+}
+
+/** `GET /sessions`, and `session` in a `/server/sessions` roster. */
 export interface RfSession {
   id: string;
+  offering_id: string;
   kind: "class" | "appointment";
-  name: string;
-  starts_at: string;
-  ends_at: string;
-  staff_name: string | null;
-  location: string | null;
+  title: string;
+  start_at: string;
+  end_at: string;
+  timezone: string;
   capacity: number;
-  booked: number;
+  spots_left: number;
+  status: string;
+  staff: RfStaffRef[];
+  location_room: string | null;
 }
 
-export interface RfClient {
-  id: string;
-  first_name: string;
-  last_name: string | null;
-  email: string | null;
-  phone: string | null;
-  status: "lead" | "trial" | "member" | "inactive";
-  packages: { offering_id: string; name: string; remaining_sessions: number | null; expires_at: string | null }[];
+/** `GET /offerings/{id}/slots`: an open appointment time. */
+export interface RfSlot {
+  offering_id: string;
+  staff_user_id: string;
+  start_at: string;
+  end_at: string;
 }
+
+export interface RfClientRef {
+  client_id: string;
+  first_name: string | null;
+  last_name: string | null;
+}
+
+export type RfBookingStatus = "booked" | "waitlisted" | "cancelled" | "checked_in" | "no_show";
 
 export interface RfBooking {
   id: string;
   session_id: string;
-  kind: "class" | "appointment";
-  name: string;
+  offering_id: string;
+  title: string;
+  session_start_at: string;
+  status: RfBookingStatus;
+  client?: RfClientRef | null;
+}
+
+export interface RfEntitlement {
+  id: string;
+  package_id: string;
+  package_name: string;
+  kind: "one_time" | "recurring";
+  status: "active" | "expired" | "cancelled" | "paused";
   starts_at: string;
-  ends_at: string;
-  status: "booked" | "cancelled";
+  ends_at: string | null;
+  credits_remaining: number | null;
+}
+
+/** `client` in `GET /server/clients/{id}`: RepFlow's stored client record. */
+export interface RfClientRecord {
+  client_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+  phone: string | null;
+  status: "lead" | "intro_package" | "membership" | "lapsed" | "inactive" | null;
+  active: boolean;
+}
+
+export interface RfClientDetail {
+  client: RfClientRecord;
+  entitlements: RfEntitlement[];
+  upcoming_bookings: RfBooking[];
+}
+
+/** `GET /server/clients`. */
+export interface RfClientSearchResult {
+  client_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+  phone: string | null;
+}
+
+export interface RfRoster {
+  session: RfSession;
+  bookings: RfBooking[];
+}
+
+/** `POST /auth/server-session` (and `/auth/otp/verify`). */
+export interface RfTokenPair {
+  access_token: string;
+  expires_at: string;
+  refresh_token: string;
+  client: { client_id: string; email: string | null };
+  client_created: boolean;
+}
+
+/** RepFlow's error body. Request validation failures carry only `detail`, a list of `{ msg }`. */
+export interface RfErrorBody {
+  detail?: unknown;
+  error?: { code?: string; message?: string; purchasable_packages?: RfPackage[] };
 }
 
 export interface RfOutboxMessage {

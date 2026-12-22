@@ -8,19 +8,16 @@ import { scheduleRange } from "./schedule-range.js";
 
 export const adminRoutes = new Hono<AppEnv>()
   .get("/clients", async (c) => {
-    const q = c.req.query("q")?.trim();
-    return c.json({ clients: await repflow().findClients(q ? { q } : {}) });
+    // RepFlow searches by at least 2 characters and cannot list every client, so no query returns none.
+    return c.json({ clients: await repflow().searchClients(c.req.query("q") ?? "") });
   })
   .get("/clients/:id", async (c) => {
-    const id = c.req.param("id");
-    const [client, bookings] = await Promise.all([repflow().client(id), repflow().clientBookings(id)]);
+    const { client, bookings } = await repflow().clientWithBookings(c.req.param("id"));
     return c.json({ client, bookings: upcomingFirst(bookings) });
   })
   .get("/schedule", async (c) => {
     const { from, to } = await scheduleRange(c);
-    const sessions = await repflow().schedule(from, to);
-    const attendees = await Promise.all(sessions.map((s) => repflow().attendees(s.id)));
-    return c.json({ sessions: sessions.map((s, i) => ({ ...s, attendees: attendees[i] ?? [] })) });
+    return c.json({ sessions: await repflow().adminSchedule(from, to) });
   })
   .post("/clients/:id/sms", async (c) => {
     const { body } = await parseBody(c, z.object({ body: z.string().trim().min(1).max(1600) }));

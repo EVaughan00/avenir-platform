@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.example.templatestudio.AppConfig
 import com.example.templatestudio.LocalApp
 import com.example.templatestudio.core.net.Offering
 import com.example.templatestudio.core.ui.Format
@@ -45,7 +44,7 @@ fun OfferingsScreen(modifier: Modifier) {
             items(offerings, key = { it.id }) { offering ->
                 OfferingCard(offering, busy = actions.running == offering.id) {
                     actions.run(offering.id) {
-                        val url = AppConfig.reachable(api.checkout(offering.id))
+                        val url = api.checkout(offering.id)
                         CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
                     }
                 }

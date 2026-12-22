@@ -39,10 +39,11 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** The checkout return link (`AppConfig.CHECKOUT_RETURN_URL`), opened by the browser after payment. */
+    /** The checkout return link (`AppConfig.CHECKOUT_RETURN_URL`). Bringing the activity forward closes the Custom Tab. */
     private fun handle(intent: Intent) {
-        if (intent.dataString?.startsWith(AppConfig.CHECKOUT_RETURN_URL) == true) {
-            (application as StudioApplication).model?.onCheckoutReturn()
+        val uri = intent.data ?: return
+        if (uri.toString().startsWith(AppConfig.CHECKOUT_RETURN_URL) && uri.getQueryParameter("checkout") == "success") {
+            (application as StudioApplication).model?.checkoutPaid = true
         }
     }
 

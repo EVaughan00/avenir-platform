@@ -43,18 +43,22 @@ class LoadState<T> {
     }
 }
 
-/** Loads with [block] on first composition and on every [LoadState.reload]; keeps the last value while reloading. */
+/**
+ * Loads with [block] on first composition and on every [LoadState.reload]. A reload keeps the last value on screen
+ * and reports a failure in the snackbar.
+ */
 @Composable
 fun <T> rememberLoad(block: suspend () -> T): LoadState<T> {
     val state = remember { LoadState<T>() }
+    val snackbar = LocalSnackbar.current
     LaunchedEffect(state.generation) {
+        state.error = null
         try {
             state.value = block()
-            state.error = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            state.error = e.userMessage
+            if (state.value == null) state.error = e.userMessage else snackbar.showSnackbar(e.userMessage)
         }
     }
     return state
