@@ -15,3 +15,12 @@ export const siteUrl = (env(process.env.NEXT_PUBLIC_SITE_URL) ?? (process.env.NO
 
 /** Path prefix when the site is served under a subpath (e.g. `/platform`); empty at the domain root. */
 export const basePath = (env(process.env.NEXT_PUBLIC_BASE_PATH) ?? "").replace(/\/+$/, "");
+
+/**
+ * Hosts visitors load the site from, for BotID's host check when another domain proxies the site.
+ * Covers the www and bare forms of `siteUrl`'s host.
+ */
+export const siteHosts = (() => {
+  const host = new URL(siteUrl).host;
+  return [host, host.startsWith("www.") ? host.slice(4) : `www.${host}`];
+})();
