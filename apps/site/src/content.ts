@@ -57,7 +57,7 @@ export const content = {
     struck: "White label",
     title: ["Wears your name.", "Works your way."],
     body: "Swap the stack of tools you juggle for one system built around how you run: your website, web app, iOS and Android apps and CRM. Your brand on every screen, built in two weeks.",
-    secondaryCta: "See the two weeks",
+    secondaryCta: "How it works",
     deliverablesLabel: "Included",
     deliverables: ["Website", "Web app", "iOS", "Android", "CRM"],
   },
