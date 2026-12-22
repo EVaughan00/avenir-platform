@@ -69,7 +69,7 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
 
 1. Create the repo from this template (`gh repo create <name> --template EVaughan00/avenir-platform --private --clone`).
 2. `npm install`, then `npm run kickoff -- --name "Acme Fitness" --bundle-id com.acmefitness.app`. This replaces the display name, slug, Xcode target and bundle id, Android application id and package, and the Firebase demo project id.
-3. Set the brand colors and tagline in `brand.config.json`, the iOS theme (`apps/ios/*/Core/Theme.swift`) and the Android theme, and the site copy in `apps/site`.
+3. Set the brand colors and tagline in `brand.config.json`, the iOS theme (`apps/ios/*/Core/Theme.swift`) and the Android theme, the site copy in `apps/site`, and the icons (`favicon.ico`, `icon.png`, `apple-icon.png` in `apps/site/src/app` and `apps/web/app`).
 4. Get RepFlow access (see below), then point the API at the location. RepFlow operators can create it in one step:
 
    ```bash
