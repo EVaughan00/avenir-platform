@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand colors from brand.config.json that are needed before Compose draws (window, launcher icon). -->
+<resources>
+    <color name="brand_background">#FAF8F5</color>
+    <color name="brand_primary">#1F3A5F</color>
+    <color name="brand_accent">#E07A5F</color>
+</resources>

@@ -1,0 +1,93 @@
+# Template Studio
+
+A starting point for a client's branded studio: a marketing site, a web app for clients and admins, iOS and Android apps, and one API in front of RepFlow. RepFlow is the source of truth for clients, bookings, offerings and packages, payments and client SMS. Each studio connects its own payment processor in RepFlow.
+
+```
+apps/api/             TypeScript API (Hono) for Vercel; Firebase Auth and Firestore; talks to RepFlow
+apps/web/             Next.js web app: client schedule, bookings and purchases, and the admin area
+apps/site/            Next.js marketing site; its forms create leads in RepFlow
+apps/ios/             SwiftUI app (XcodeGen)
+apps/android/         Kotlin and Jetpack Compose app
+tools/repflow-mock/   Local stand-in for RepFlow and the payment processor
+seed/                 Demo business the mock loads
+brand.config.json     Brand name, tagline and colors
+docs/api.md           The API contract every client builds against
+docs/repflow.md       The RepFlow endpoints the API calls
+docs/architecture.md  Components, data ownership and request flows
+```
+
+To leave an app out of a client's project, delete its folder, and for `web` or `site` its entry in the root `package.json` workspaces and `dev` script.
+
+## Ports
+
+| Service | Port |
+|---|---|
+| API | 8810 |
+| RepFlow mock | 8811 |
+| Web app | 3410 |
+| Marketing site | 3411 |
+| Auth emulator | 9619 |
+| Firestore emulator | 8406 (websocket 9670) |
+| Emulator UI | 4326 |
+
+## Run locally
+
+Requirements: Node 22 (`.nvmrc`), Java 21 for the Firestore emulator, Xcode 26 and XcodeGen for iOS, Android Studio (or the Android SDK) for Android. No keys are needed.
+
+```bash
+npm install
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+cp apps/site/.env.example apps/site/.env.local
+
+npm run emulators   # terminal 1: Firebase Auth and Firestore, project demo-template-studio
+npm run dev         # terminal 2: RepFlow mock, API, web app and site
+npm run seed        # once the API is up: demo accounts in the Auth emulator
+```
+
+Sign in as `client@template.test` or `admin@template.test`, password `template-123`. The web app is at http://localhost:3410, the site at http://localhost:3411 and the emulator UI at http://127.0.0.1:4326. Checkout opens the mock's test payment page; texts sent from the admin area are listed at http://localhost:8810/v1/dev/sms.
+
+Mobile apps run against the same local stack:
+
+- **iOS:** `cd apps/ios && xcodegen generate`, open `TemplateStudio.xcodeproj`, run the `TemplateStudio-Local` scheme on a simulator.
+- **Android:** open `apps/android` in Android Studio and run the `debug` build on an emulator, or `./gradlew installDebug`. The emulator reaches the host at `10.0.2.2`.
+
+Email and password sign-in works against the emulator. Google and Apple sign-in need the production Firebase project (see each app's README).
+
+| Script | What it does |
+|---|---|
+| `npm run kickoff -- --name "Acme Fitness" [--bundle-id com.acme.app]` | Renames the template's identity across every app |
+| `npm run business:create` | Sets the business identity, and with `--repflow-dir` creates the studio and its key in RepFlow |
+| `npm run dev` | Mock, API, web app and site in watch mode (`dev:api`, `dev:web`, `dev:site`, `dev:repflow` run one) |
+| `npm run emulators` | Firebase Auth and Firestore emulators |
+| `npm run seed` | Demo accounts in the Auth emulator |
+| `npm run admin:grant -- --email <email> [--revoke]` | Gives an account the admin role |
+| `npm run typecheck` / `npm test` | Every workspace |
+
+## Start a client project
+
+1. Create the repo from this template (`gh repo create <name> --template EVaughan00/self-branded-template --private --clone`).
+2. `npm install`, then `npm run kickoff -- --name "Acme Fitness" --bundle-id com.acmefitness.app`. This replaces the display name, slug, Xcode target and bundle id, Android application id and package, and the Firebase demo project id.
+3. Set the brand colors and tagline in `brand.config.json`, the iOS theme (`apps/ios/*/Core/Theme.swift`) and the Android theme, and the site copy in `apps/site`.
+4. Create the studio in RepFlow and point the API at it:
+
+   ```bash
+   npm run business:create -- --name "Acme Fitness" --timezone America/Denver \
+     --repflow-dir ~/Projects/repflow-live-fastapi --env dev --repflow-url https://<repflow-api-host>
+   ```
+
+   This runs RepFlow's `create_studio.py` (interactive), mints the studio's `rfl_` integration key and writes `REPFLOW_URL` and `REPFLOW_KEY` into `apps/api/.env`. Without `--repflow-dir` it only updates the local demo business.
+5. The studio owner connects their Stripe account in RepFlow under Settings → Payments.
+6. Create the Firebase project, enable Google, Apple and email/password sign-in, and follow the deploy notes in each app's README.
+
+## Deploy
+
+| App | Deploys to |
+|---|---|
+| `api` | Vercel project, root `apps/api` |
+| `web` | Vercel project, root `apps/web` |
+| `site` | Vercel project, root `apps/site` |
+| `ios` | Xcode Cloud to TestFlight |
+| `android` | Google Play |
+
+Environment variables for each app are in its README.

@@ -1,0 +1,33 @@
+node_modules/
+dist/
+.next/
+out/
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.DS_Store
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.emulator-data/
+
+# iOS
+apps/ios/**/xcuserdata/
+apps/ios/build/
+apps/ios/DerivedData/
+apps/ios/**/GoogleService-Info*.plist
+
+# Android
+apps/android/.gradle/
+apps/android/.kotlin/
+apps/android/**/build/
+apps/android/local.properties
+apps/android/.idea/
+apps/android/app/google-services.json
+*.apk
+*.aab

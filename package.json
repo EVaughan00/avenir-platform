@@ -1,0 +1,31 @@
+{
+  "name": "template-studio",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "apps/site",
+    "tools/repflow-mock"
+  ],
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "kickoff": "node scripts/kickoff.mjs",
+    "dev": "concurrently -k -n repflow,api,web,site -c magenta,cyan,green,yellow \"npm:dev:repflow\" \"npm:dev:api\" \"npm:dev:web\" \"npm:dev:site\"",
+    "dev:repflow": "npm run dev -w @template/repflow-mock",
+    "dev:api": "npm run dev -w @template/api",
+    "dev:web": "npm run dev -w @template/web",
+    "dev:site": "npm run dev -w @template/site",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-template-studio",
+    "seed": "npm run seed -w @template/api --",
+    "admin:grant": "npm run admin:grant -w @template/api --",
+    "business:create": "node scripts/business-create.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "firebase-tools": "^15.38.1"
+  }
+}

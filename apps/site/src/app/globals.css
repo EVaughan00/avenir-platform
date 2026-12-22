@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+/* Brand values arrive as --brand-* variables on <html> (lib/brand.ts, from brand.config.json). */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-inter-tight), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: var(--brand-primary);
+  --color-on-primary: var(--brand-on-primary);
+  --color-accent: var(--brand-accent);
+  --color-on-accent: var(--brand-on-accent);
+  --color-background: var(--brand-background);
+  --color-surface: var(--brand-surface);
+  --color-ink: var(--brand-text);
+  --color-muted: var(--brand-muted);
+  --color-line: color-mix(in srgb, var(--brand-text) 10%, transparent);
+  --color-line-strong: color-mix(in srgb, var(--brand-text) 22%, transparent);
+  --color-tint: color-mix(in srgb, var(--brand-primary) 6%, var(--brand-background));
+  --color-danger: #B3403A;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  [id] { scroll-margin-top: 88px; }
+  body {
+    background: var(--color-background);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  ::selection { background: color-mix(in srgb, var(--color-accent) 25%, transparent); }
+}
+
+@layer components {
+  .wrap { width: 100%; max-width: 72rem; margin-inline: auto; padding-inline: 1.25rem; }
+  @media (min-width: 640px) { .wrap { padding-inline: 2rem; } }
+  .section { padding-block: 5rem; }
+  @media (min-width: 768px) { .section { padding-block: 7rem; } }
+
+  .eyebrow { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-accent); }
+  .heading { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.08; font-weight: 700; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    height: 3rem; padding-inline: 1.5rem; border-radius: 999px;
+    font-weight: 600; font-size: 0.9375rem; white-space: nowrap;
+    transition: transform 0.15s, opacity 0.15s, background-color 0.15s;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.6; transform: none; cursor: progress; }
+  .btn-sm { height: 2.5rem; padding-inline: 1.125rem; font-size: 0.875rem; }
+  .btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
+  .btn-accent { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-outline { box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-ink); }
+  .btn-outline:hover { background: var(--color-surface); }
+
+  .input {
+    width: 100%; background: var(--color-background); border: 1px solid var(--color-line-strong);
+    border-radius: 0.75rem; padding: 0.7rem 0.9rem; font-size: 1rem; outline: none;
+  }
+  .input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
+}

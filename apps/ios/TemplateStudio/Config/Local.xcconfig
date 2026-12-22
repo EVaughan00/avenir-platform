@@ -1,0 +1,26 @@
+// Local environment (TemplateStudio-Local scheme, Debug): the API and the Firebase Auth emulator on this
+// Mac, project demo-template-studio, no GoogleService-Info.plist. Start them from the repo root with
+// `npm run emulators` and `npm run dev`.
+//
+// Note the `$()` between the scheme colon and the slashes: `//` starts a comment in xcconfig, so a bare
+// `http://` truncates the value to empty.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.templatestudio
+APP_DISPLAY_NAME = Template Studio Local
+API_BASE_URL = http:/$()/localhost:8810
+FIREBASE_EMULATOR_HOST = 127.0.0.1
+FIREBASE_AUTH_EMULATOR_PORT = 9619
+FIREBASE_EMULATOR_PROJECT_ID = demo-template-studio
+// Google sign-in needs a real Firebase project. The reversed id is a placeholder because Info.plist
+// registers it as a URL scheme.
+GOOGLE_CLIENT_ID =
+GOOGLE_REVERSED_CLIENT_ID = com.example.templatestudio.google-unused
+// Allows plain http to localhost (Info.plist #if LOCAL_ENVIRONMENT).
+INFOPLIST_PREPROCESSOR_DEFINITIONS = LOCAL_ENVIRONMENT=1
+
+// On a physical device, use your Mac's LAN IP instead:
+//API_BASE_URL = http:/$()/192.168.1.20:8810
+//FIREBASE_EMULATOR_HOST = 192.168.1.20
+
+// To point at another local stack (other ports or host), put overrides in Local.override.xcconfig next
+// to this file. It is gitignored and optional.
+#include? "Local.override.xcconfig"

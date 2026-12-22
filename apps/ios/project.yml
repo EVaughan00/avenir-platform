@@ -1,0 +1,89 @@
+name: TemplateStudio
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+  groupSortPosition: top
+
+settings:
+  base:
+    # Set your Apple team id here (or in Xcode) before running on a device or archiving.
+    DEVELOPMENT_TEAM: ""
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+    MARKETING_VERSION: "1.0.0"
+    # Xcode Cloud sets the build number.
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: "12.0.0"
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    from: "9.0.0"
+
+targets:
+  TemplateStudio:
+    type: application
+    platform: iOS
+    sources:
+      - path: TemplateStudio
+        excludes:
+          - "Config/**"
+          - "Info.plist"
+      # GoogleService-Info-Prod.plist (not in git). Run `xcodegen generate` after adding it.
+      - path: TemplateStudio/Config/Firebase
+        optional: true
+        buildPhase: resources
+    entitlements:
+      path: TemplateStudio/TemplateStudio.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
+    configFiles:
+      Debug: TemplateStudio/Config/Local.xcconfig
+      Release: TemplateStudio/Config/Prod.xcconfig
+    settings:
+      base:
+        INFOPLIST_FILE: TemplateStudio/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        # Info.plist uses #if LOCAL_ENVIRONMENT for the localhost ATS exception.
+        INFOPLIST_PREPROCESS: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - package: Firebase
+        product: FirebaseAuth
+      - package: GoogleSignIn
+        product: GoogleSignIn
+
+schemes:
+  TemplateStudio-Local:
+    build:
+      targets:
+        TemplateStudio: all
+    run:
+      config: Debug
+    profile:
+      config: Debug
+    analyze:
+      config: Debug
+    archive:
+      config: Debug
+  TemplateStudio-Prod:
+    build:
+      targets:
+        TemplateStudio: all
+    run:
+      config: Release
+    profile:
+      config: Release
+    analyze:
+      config: Release
+    archive:
+      config: Release

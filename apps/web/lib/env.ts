@@ -1,0 +1,17 @@
+/** A trimmed environment value, or undefined when unset or blank. Pass `process.env.NAME` directly so Next inlines it at build time. */
+const env = (value: string | undefined) => value?.trim() || undefined;
+
+/** The API origin. Local development falls back to the API's dev server. */
+export const apiBaseUrl = (env(process.env.NEXT_PUBLIC_API_URL) ?? (process.env.NODE_ENV === "development" ? "http://localhost:8810" : "")).replace(/\/+$/, "");
+
+export const firebaseConfig = {
+  apiKey: env(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
+  authDomain: env(process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN),
+  projectId: env(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID),
+  appId: env(process.env.NEXT_PUBLIC_FIREBASE_APP_ID),
+};
+
+export const authEmulator = env(process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR);
+
+/** Sign-in works once a Firebase project is configured (or the emulator is in use). */
+export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);

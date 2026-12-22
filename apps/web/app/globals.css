@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/* Brand values arrive as --brand-* variables on <html> (lib/brand.ts, from brand.config.json). */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: var(--brand-primary);
+  --color-on-primary: var(--brand-on-primary);
+  --color-accent: var(--brand-accent);
+  --color-on-accent: var(--brand-on-accent);
+  --color-background: var(--brand-background);
+  --color-surface: var(--brand-surface);
+  --color-ink: var(--brand-text);
+  --color-muted: var(--brand-muted);
+  --color-line: color-mix(in srgb, var(--brand-text) 11%, transparent);
+  --color-line-strong: color-mix(in srgb, var(--brand-text) 22%, transparent);
+  --color-tint: color-mix(in srgb, var(--brand-primary) 7%, var(--brand-surface));
+  --color-accent-soft: color-mix(in srgb, var(--brand-accent) 14%, var(--brand-surface));
+  --color-success: #2F7A55;
+  --color-danger: #B3403A;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--color-background);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+  }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  button:not(:disabled) { cursor: pointer; }
+  ::selection { background: var(--color-accent-soft); }
+}
+
+@layer components {
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / .04);
+  }
+  .field {
+    width: 100%;
+    background: var(--color-surface);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 15px;
+    outline: none;
+  }
+  .field:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
+  .field::placeholder { color: var(--color-muted); }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--color-muted); }
+  .tnum { font-variant-numeric: tabular-nums; }
+}

@@ -1,0 +1,12 @@
+// Prod environment (TemplateStudio-Prod scheme, Release, archives): the deployed API and the production
+// Firebase project from Config/Firebase/GoogleService-Info-Prod.plist (not in git).
+//
+// The API only accepts ID tokens from its own Firebase project, so the two move together.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.templatestudio
+APP_DISPLAY_NAME = Template Studio
+API_BASE_URL = https:/$()/api.example.com
+FIREBASE_EMULATOR_HOST =
+// From GoogleService-Info-Prod.plist: CLIENT_ID and REVERSED_CLIENT_ID. An empty client id hides
+// Continue with Google.
+GOOGLE_CLIENT_ID =
+GOOGLE_REVERSED_CLIENT_ID = com.example.templatestudio.google-unused

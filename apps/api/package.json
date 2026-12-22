@@ -1,0 +1,27 @@
+{
+  "name": "@template/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/local-server.ts",
+    "start": "tsx --env-file-if-exists=.env src/local-server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "admin:grant": "tsx --env-file-if-exists=.env scripts/admin-grant.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.3",
+    "firebase-admin": "^14.5.0",
+    "hono": "^4.13.12",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3"
+  }
+}
