@@ -98,7 +98,7 @@ export function llmsTxt(posts: PostSummary[]): string {
     "",
     howItWorks.title,
     "",
-    ...howItWorks.weeks.map((w) => `- ${w.label}, ${w.title.toLowerCase()}: ${w.body}`),
+    ...howItWorks.steps.map((s) => `- ${s.label}: ${s.title}. ${s.body}`),
     "",
     `## ${team.eyebrow}`,
     "",

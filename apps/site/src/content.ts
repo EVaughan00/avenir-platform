@@ -116,11 +116,16 @@ export const content = {
   howItWorks: {
     eyebrow: "How it works",
     title: "Two weeks, start to submitted.",
-    weeks: [
+    steps: [
+      {
+        label: "First 24 hours",
+        title: "It's live",
+        body: "One meeting to define your product, then a working version in your hands.",
+      },
       {
         label: "Week 1",
         title: "We build it together",
-        body: "We define your product in the first meeting, and a working version is in your hands within 24 hours. Then we meet for an hour a day: you make the design decisions, we build.",
+        body: "We meet for an hour a day. You make the design decisions, and we build between sessions.",
       },
       {
         label: "Week 2",

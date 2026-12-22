@@ -229,12 +229,17 @@ function HowItWorks() {
     <section id="how-it-works" className="section" aria-labelledby="how-title">
       <div className="wrap">
         <SectionHeading id="how-title" eyebrow={h.eyebrow} title={h.title} />
-        <ol className="mt-12 grid gap-5 md:grid-cols-2">
-          {h.weeks.map((w) => (
-            <li key={w.label} className="card p-6 sm:p-9">
-              <p className="eyebrow">{w.label}</p>
-              <h3 className="mt-3 text-2xl font-bold sm:text-3xl">{w.title}</h3>
-              <p className="mt-4 text-lg leading-relaxed text-muted">{w.body}</p>
+        {/* A timeline: dots joined by a line, down the side on phones and across the top on wider screens. */}
+        <ol className="mt-12 grid gap-5 md:grid-cols-[2fr_3fr_3fr]">
+          {h.steps.map((s) => (
+            <li key={s.label} className="group relative pl-8 md:pl-0 md:pt-8">
+              <span aria-hidden className="absolute -bottom-7 left-[5px] top-2 w-0.5 bg-primary/25 group-last:hidden md:-right-5 md:bottom-auto md:left-0 md:top-[5px] md:h-0.5 md:w-auto" />
+              <span aria-hidden className="absolute left-0 top-2 size-3 rounded-full bg-primary md:top-0" />
+              <div className="card h-full p-6 lg:p-8">
+                <p className="eyebrow">{s.label}</p>
+                <h3 className="mt-3 text-2xl font-bold">{s.title}</h3>
+                <p className="mt-3 leading-relaxed text-muted">{s.body}</p>
+              </div>
             </li>
           ))}
         </ol>
