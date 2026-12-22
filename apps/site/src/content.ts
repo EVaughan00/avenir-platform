@@ -116,29 +116,16 @@ export const content = {
   howItWorks: {
     eyebrow: "How it works",
     title: "Two weeks, start to submitted.",
-    body: "One week building together, one week using it for real. You see working software the day after we first meet.",
-    milestones: [
-      { figure: "24 hrs", label: "MVP live and in your hands" },
-      { figure: "1 hr", label: "Working session each day of week 1" },
-      { figure: "Day 14", label: "Submitted for App Store and Google Play review" },
-    ],
     weeks: [
       {
         label: "Week 1",
-        title: "Product intensive",
-        steps: [
-          { when: "Day 1", body: "Our first meeting defines the MVP. It's live within 24 hours, and you get the apps to view and test right away." },
-          { when: "Every day", body: "One hour together. Between sessions, our team builds what we discussed." },
-          { when: "Throughout", body: "You're in the driver's seat on design decisions. We fill in the technical gaps." },
-        ],
+        title: "We build it together",
+        body: "We define your product in the first meeting, and a working version is in your hands within 24 hours. Then we meet for an hour a day: you make the design decisions, we build.",
       },
       {
         label: "Week 2",
-        title: "Iterate",
-        steps: [
-          { when: "Day to day", body: "You run the product in your business and send feedback whenever something comes up, an idea or an issue. We turn it around." },
-          { when: "Day 14", body: "The full product is complete and submitted to App Store and Google Play review." },
-        ],
+        title: "You put it to work",
+        body: "Use it in your business and send us every idea and issue. We turn them around, finish the product and submit it to the App Store and Google Play.",
       },
     ],
   },

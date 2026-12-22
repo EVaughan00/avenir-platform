@@ -223,85 +223,20 @@ function Mockup() {
   );
 }
 
-/** Days 1 to 14 as two rows of seven, marking the milestones. Decorative: the steps below say the same thing in words. */
-function DayStrip({ week }: { week: number }) {
-  const intensive = week === 0;
-  return (
-    <div aria-hidden className="mt-7">
-      <div className="grid grid-cols-7 gap-1.5">
-        {Array.from({ length: 7 }, (_, i) => {
-          const day = week * 7 + i + 1;
-          const milestone = day === 1 || day === 14;
-          const tone = milestone
-            ? intensive
-              ? "bg-sky text-accent"
-              : "bg-primary text-on-primary"
-            : intensive
-              ? "bg-white/10"
-              : "bg-background ring-1 ring-line text-muted";
-          return (
-            <span key={day} className={`relative grid aspect-square place-items-center rounded-lg font-mono text-xs font-medium tabular-nums ${tone}`}>
-              {day}
-              {intensive && <span className={`absolute bottom-1 size-1 rounded-full ${milestone ? "bg-accent" : "bg-sky"}`} />}
-            </span>
-          );
-        })}
-      </div>
-      <p className={`mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs ${intensive ? "opacity-75" : "text-muted"}`}>
-        {intensive ? (
-          <>
-            <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-sm bg-sky" /> MVP live
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-1.5 rounded-full bg-sky" /> 1-hour session
-            </span>
-          </>
-        ) : (
-          <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm bg-primary" /> Submitted for review
-          </span>
-        )}
-      </p>
-    </div>
-  );
-}
-
 function HowItWorks() {
   const h = content.howItWorks;
   return (
     <section id="how-it-works" className="section" aria-labelledby="how-title">
       <div className="wrap">
-        <SectionHeading id="how-title" eyebrow={h.eyebrow} title={h.title}>
-          {h.body}
-        </SectionHeading>
-        <ul className="mt-12 grid gap-px overflow-hidden rounded-[1.25rem] bg-line ring-1 ring-line sm:grid-cols-3">
-          {h.milestones.map((m) => (
-            <li key={m.figure} className="bg-surface px-6 py-5">
-              <p className="font-display text-3xl font-bold tracking-tight text-primary tabular-nums">{m.figure}</p>
-              <p className="mt-1 text-sm leading-snug text-muted">{m.label}</p>
+        <SectionHeading id="how-title" eyebrow={h.eyebrow} title={h.title} />
+        <ol className="mt-12 grid gap-5 md:grid-cols-2">
+          {h.weeks.map((w) => (
+            <li key={w.label} className="card p-6 sm:p-9">
+              <p className="eyebrow">{w.label}</p>
+              <h3 className="mt-3 text-2xl font-bold sm:text-3xl">{w.title}</h3>
+              <p className="mt-4 text-lg leading-relaxed text-muted">{w.body}</p>
             </li>
           ))}
-        </ul>
-        <ol className="mt-5 grid gap-5 lg:grid-cols-2">
-          {h.weeks.map((w, wi) => {
-            const intensive = wi === 0;
-            return (
-              <li key={w.label} className={intensive ? "on-dark rounded-[1.25rem] bg-accent p-6 text-on-accent sm:p-9" : "card p-6 sm:p-9"}>
-                <p className={`text-[0.8125rem] font-semibold uppercase tracking-[0.12em] ${intensive ? "text-sky" : "text-primary"}`}>{w.label}</p>
-                <h3 className="mt-2 text-2xl font-bold sm:text-3xl">{w.title}</h3>
-                <DayStrip week={wi} />
-                <ol className={`mt-8 space-y-5 border-t pt-7 ${intensive ? "border-white/15" : "border-line"}`}>
-                  {w.steps.map((s) => (
-                    <li key={s.when} className="grid gap-1 sm:grid-cols-[6.5rem_1fr] sm:gap-5">
-                      <p className={`font-semibold ${intensive ? "text-sky" : "text-primary"}`}>{s.when}</p>
-                      <p className={`leading-relaxed ${intensive ? "opacity-85" : "text-muted"}`}>{s.body}</p>
-                    </li>
-                  ))}
-                </ol>
-              </li>
-            );
-          })}
         </ol>
       </div>
     </section>
