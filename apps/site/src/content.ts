@@ -59,6 +59,7 @@ export const content = {
       { name: "Unbound Training", src: "/clients/unbound-training.png", width: 360, height: 242, displayHeight: 78 },
       { name: "F45 Training Arvada Ridge", src: "/clients/f45-training.svg", width: 163, height: 50, displayHeight: 44 },
       { name: "Nurture Skin & Body", src: "/clients/nurture-skin-body.png", width: 360, height: 265, displayHeight: 82 },
+      { name: "Silas", src: "/clients/silas.svg", width: 400, height: 300, displayHeight: 84 },
     ],
   },
 
