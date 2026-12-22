@@ -54,12 +54,9 @@ export const content = {
 
   hero: {
     eyebrow: "Custom software for small businesses",
-    struck: "White label",
-    title: ["Your own software,", "built in two weeks."],
-    body: [
-      "We work best with small businesses that need a strong online experience and a better way to communicate with their clients. Instead of juggling six to ten tools, you get two that work together.",
-      "It's fully custom, built on the essentials every business needs, so it takes a fraction of the time.",
-    ],
+    struck: ["White label", "Slow software teams"],
+    title: ["Fully personalized", "software,", "in two weeks."],
+    body: "We help small businesses that need a strong online experience and a better way to communicate with their clients. Instead of juggling six to ten tools, you get two that work together, fully customized to your business, not the other way around.",
     secondaryCta: "How it works",
     deliverablesLabel: "Included",
     deliverables: ["Website", "Web app", "iOS", "Android", "CRM"],

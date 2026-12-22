@@ -113,7 +113,7 @@
     mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, black 30%, transparent 75%);
   }
 
-  /* The struck "White label": a real <del>, with the line drawn as a bar so it can be thick, angled and animated. */
+  /* The struck lines of the headline: a real <del>, with the line drawn as a bar so it can be thick, angled and animated. */
   .struck {
     position: relative; display: inline-block; text-decoration: none;
     color: var(--color-muted);
@@ -121,10 +121,10 @@
   .struck::after {
     content: ""; position: absolute; left: -0.06em; right: -0.06em; top: 54%;
     height: 0.1em; border-radius: 999px; background: var(--color-sky);
-    transform: rotate(-4deg) scaleX(1); transform-origin: left center;
+    transform: rotate(-2deg) scaleX(1); transform-origin: left center;
     animation: strike 0.55s cubic-bezier(0.65, 0, 0.35, 1) 0.35s both;
   }
-  @keyframes strike { from { transform: rotate(-4deg) scaleX(0); } }
+  @keyframes strike { from { transform: rotate(-2deg) scaleX(0); } }
   @media (prefers-reduced-motion: reduce) { .struck::after { animation: none; } }
   @media (forced-colors: active) {
     .struck { text-decoration: line-through; }

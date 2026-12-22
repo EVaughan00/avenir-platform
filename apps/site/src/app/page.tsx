@@ -44,19 +44,21 @@ function Hero() {
         <div>
           <p className="eyebrow">{hero.eyebrow}</p>
           <h1 className="mt-5 text-[clamp(2.25rem,6.4vw,4rem)] font-bold leading-[1.02]">
-            <span className="sr-only">Not </span>
-            <del className="struck">{hero.struck}</del>
+            <span className="mb-3 block text-[0.6em] leading-[1.15]">
+              {hero.struck.map((line) => (
+                <span key={line} className="block">
+                  <span className="sr-only">Not </span>
+                  <del className="struck">{line}</del>
+                </span>
+              ))}
+            </span>
             {hero.title.map((line, i) => (
               <span key={line} className={`block ${i === hero.title.length - 1 ? "text-primary" : ""}`}>
                 {line}
               </span>
             ))}
           </h1>
-          <div className="mt-7 max-w-xl space-y-4 text-lg leading-relaxed text-muted">
-            {hero.body.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-          </div>
+          <p className="mt-7 max-w-xl text-lg leading-relaxed text-muted">{hero.body}</p>
           <div className="mt-9 flex flex-wrap gap-3">
             <a href="#contact" className="btn btn-primary">
               {cta}
