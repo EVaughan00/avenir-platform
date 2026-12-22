@@ -1,6 +1,6 @@
-# Template Studio
+# Avenir Platform
 
-A starting point for a client's branded studio: a marketing site, a web app for clients and admins, iOS and Android apps, and one API in front of RepFlow. RepFlow is the source of truth for clients, bookings, offerings and packages, payments and client SMS. Each studio connects its own payment processor in RepFlow.
+Avenir Platform is Avenir's custom software for service businesses and the starting point for each client project: a marketing site, a web app for clients and admins, iOS and Android apps, and one API in front of RepFlow. Avenir runs its own marketing site (avenirsolutions.tech/platform) and CRM on it. RepFlow is the source of truth for clients, bookings, offerings and packages, payments and client SMS. Each studio connects its own payment processor in RepFlow.
 
 ```
 apps/api/             TypeScript API (Hono) for Vercel; Firebase Auth and Firestore; talks to RepFlow
@@ -66,7 +66,7 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
 
 ## Start a client project
 
-1. Create the repo from this template (`gh repo create <name> --template EVaughan00/self-branded-template --private --clone`).
+1. Create the repo from this template (`gh repo create <name> --template EVaughan00/avenir-platform --private --clone`).
 2. `npm install`, then `npm run kickoff -- --name "Acme Fitness" --bundle-id com.acmefitness.app`. This replaces the display name, slug, Xcode target and bundle id, Android application id and package, and the Firebase demo project id.
 3. Set the brand colors and tagline in `brand.config.json`, the iOS theme (`apps/ios/*/Core/Theme.swift`) and the Android theme, and the site copy in `apps/site`.
 4. Create the studio in RepFlow and point the API at it:
