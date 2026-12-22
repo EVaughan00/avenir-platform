@@ -35,6 +35,7 @@ npm test -w @template/api                  # runs against the RepFlow mock in-pr
 | `REPFLOW_LOCATION` | `template-studio` | The studio's RepFlow location, by slug or id. |
 | `REPFLOW_APP_KEY` | `rfk_local_dev` | A RepFlow booking API server key (`rfk_`). Optional, see below. |
 | `REPFLOW_LEAD_KEY` | `rfl_local_dev` | A RepFlow lead webhook key (`rfl_`). |
+| `LEAD_INTAKE_SECRET` | `local-dev-lead-intake-secret` | Shared with the marketing site; `POST /v1/leads` requires it as `X-Lead-Secret`. At least 24 characters. |
 | `PUBLIC_API_URL` | `http://localhost:8810` | This API's public base URL. Checkout from a mobile app returns through `/v1/checkout/return` here. |
 | `WEB_BASE_URL` | `http://localhost:3410` | Where checkout returns when the app passes no `returnUrl`. |
 | `CORS_ORIGINS` | `http://localhost:3410,http://localhost:3411` | Comma-separated browser origins (web app, site). An http(s) checkout `returnUrl` must be on one of these or on `WEB_BASE_URL`. |
@@ -73,6 +74,7 @@ Create a Vercel project with root directory `apps/api` (framework preset: Hono).
 | `REPFLOW_URL` | RepFlow's https origin |
 | `REPFLOW_LOCATION` | The studio's location slug or id |
 | `REPFLOW_LEAD_KEY` | The location's `rfl_` lead webhook key |
+| `LEAD_INTAKE_SECRET` | Random, at least 24 characters; the same value as the site's |
 | `REPFLOW_APP_KEY` | The `rfk_` server key, once RepFlow has server keys (until then, leave it unset) |
 | `PUBLIC_API_URL` | This API's https URL |
 | `WEB_BASE_URL` | The web app's https URL |

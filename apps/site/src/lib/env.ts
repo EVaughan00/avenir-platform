@@ -4,6 +4,9 @@ const dev = (url: string) => (process.env.NODE_ENV === "development" ? url : "")
 /** API origin, read on the server only. Local development falls back to the API's dev server. */
 export const apiUrl = (env(process.env.API_URL) ?? dev("http://localhost:8810")).replace(/\/+$/, "");
 
+/** Shared with the API: it accepts leads only with this secret. Server-only; never expose it to the browser. */
+export const leadIntakeSecret = env(process.env.LEAD_INTAKE_SECRET) ?? dev("local-dev-lead-intake-secret");
+
 /** The web app, where "Sign in" goes. Local development falls back to the web app's dev server. */
 export const appUrl = (env(process.env.NEXT_PUBLIC_APP_URL) ?? dev("http://localhost:3410")).replace(/\/+$/, "");
 

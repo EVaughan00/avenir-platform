@@ -35,6 +35,9 @@ const call = (path: string, token?: string, init: RequestInit = {}) =>
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" },
   });
 
+const postLead = (body: unknown, secret = "local-dev-lead-intake-secret") =>
+  app.request("/v1/leads", { method: "POST", headers: { "Content-Type": "application/json", "X-Lead-Secret": secret }, body: JSON.stringify(body) });
+
 describe("routes", () => {
   beforeEach(() => {
     docs.clear();
@@ -130,18 +133,25 @@ describe("routes", () => {
   });
 
   it("validates leads and schedule ranges", async () => {
-    const lead = await call("/v1/leads", undefined, { method: "POST", body: JSON.stringify({ firstName: "Sam", source: "Landing page" }) });
+    const lead = await postLead({ firstName: "Sam", source: "Landing page" });
     expect(lead.status).toBe(400);
     expect((await call("/v1/schedule?from=2026-01-01&to=2026-03-01")).status).toBe(400);
     expect((await call("/v1/schedule?from=2026-02-30")).status).toBe(400);
   });
 
   it("accepts leads without saying whether the person is already a client", async () => {
-    const post = (email: string) => call("/v1/leads", undefined, { method: "POST", body: JSON.stringify({ firstName: "Sam", email, source: "Landing page" }) });
+    const post = (email: string) => postLead({ firstName: "Sam", email, source: "Landing page" });
     for (const res of [await post("client@template.test"), await post("new@example.com")]) {
       expect(res.status).toBe(202);
       expect(await res.json()).toEqual({ received: true });
     }
+  });
+
+  it("accepts leads only with the site's intake secret", async () => {
+    const lead = { firstName: "Sam", email: "sam@example.com", source: "Landing page" };
+    expect((await postLead(lead, "")).status).toBe(401);
+    expect((await postLead(lead, "wrong-secret-of-the-same-length!")).status).toBe(401);
+    expect((await call("/v1/leads", undefined, { method: "POST", body: JSON.stringify(lead) })).status).toBe(401);
   });
 
   it("does not create a RepFlow client for an admin", async () => {

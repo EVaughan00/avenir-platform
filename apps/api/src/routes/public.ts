@@ -1,7 +1,9 @@
+import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
 import { appReturnUrl } from "../checkout-return.js";
-import { badRequest } from "../lib/errors.js";
+import { env } from "../config/env.js";
+import { badRequest, unauthenticated } from "../lib/errors.js";
 import { parseBody } from "../lib/validate.js";
 import { repflow } from "../repflow/index.js";
 import { scheduleRange } from "./schedule-range.js";
@@ -17,6 +19,13 @@ const LeadSchema = z
   })
   .refine((l) => l.email || l.phone, { message: "Give an email or a phone number", path: ["email"] });
 
+/** True when the caller sent the secret shared with the marketing site's server. */
+function isLeadIntake(sent: string | undefined): boolean {
+  const expected = Buffer.from(env().LEAD_INTAKE_SECRET);
+  const actual = Buffer.from(sent ?? "");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 export const publicRoutes = new Hono()
   .get("/health", (c) => c.json({ ok: true }))
   .get("/business", async (c) => c.json(await repflow().business()))
@@ -26,6 +35,7 @@ export const publicRoutes = new Hono()
     return c.json({ sessions: await repflow().schedule(from, to) });
   })
   .post("/leads", async (c) => {
+    if (!isLeadIntake(c.req.header("X-Lead-Secret"))) throw unauthenticated("Leads are accepted from the site's form only");
     await repflow().submitLead(await parseBody(c, LeadSchema));
     return c.json({ received: true }, 202);
   })

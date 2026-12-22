@@ -72,7 +72,7 @@ type Me = { uid: string; email: string | null; displayName: string | null; role:
 | GET | `/v1/schedule` | `from`, `to` (YYYY-MM-DD, both inclusive, at most 31 days apart; default today to 7 days ahead) | `{ sessions: Session[] }` |
 | POST | `/v1/leads` | `{ firstName, lastName?, email?, phone?, source, fields?: {label, value}[] }`; needs email or phone | `202 { received: true }` |
 
-`/v1/leads` is what the landing page's forms call. The API forwards it to RepFlow's lead webhook, so RepFlow owns follow-up (SMS, email, campaigns). The response is the same whether or not the person is already a client, so the public form does not reveal who is.
+`/v1/leads` is what the landing page's forms call, from the site's server. It requires the header `X-Lead-Secret: <LEAD_INTAKE_SECRET>` and answers 401 without it, so only the site can create leads. The API forwards it to RepFlow's lead webhook, so RepFlow owns follow-up (SMS, email, campaigns). The response is the same whether or not the person is already a client, so the public form does not reveal who is.
 
 ## Signed-in routes
 

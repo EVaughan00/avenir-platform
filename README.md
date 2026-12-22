@@ -69,7 +69,7 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
 1. Create the repo from this template (`gh repo create <name> --template EVaughan00/avenir-platform --private --clone`).
 2. `npm install`, then `npm run kickoff -- --name "Acme Fitness" --bundle-id com.acmefitness.app`. This replaces the display name, slug, Xcode target and bundle id, Android application id and package, and the Firebase demo project id.
 3. Set the brand colors and tagline in `brand.config.json`, the iOS theme (`apps/ios/*/Core/Theme.swift`) and the Android theme, and the site copy in `apps/site`.
-4. Create the studio in RepFlow and point the API at it:
+4. Get RepFlow access (see below), then point the API at the location. RepFlow operators can create it in one step:
 
    ```bash
    npm run business:create -- --name "Acme Fitness" --timezone America/Denver \
@@ -77,8 +77,21 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
    ```
 
    This runs RepFlow's `create_location.py` (interactive; skip it with `--location-id` and `--location-slug` for an existing location), mints the location's `rfl_` lead key and writes `REPFLOW_URL`, `REPFLOW_LOCATION` and `REPFLOW_LEAD_KEY` into `apps/api/.env`. It then prints the call the location owner makes to mint the server app key (`REPFLOW_APP_KEY`). Without `--repflow-dir` it only updates the local demo business.
-5. The studio owner connects their Stripe account in RepFlow under Settings → Payments.
-6. Create the Firebase project, enable Google, Apple and email/password sign-in, and follow the deploy notes in each app's README.
+5. Set `LEAD_INTAKE_SECRET` to the same random value (at least 24 characters, e.g. `openssl rand -hex 24`) on the API and the site. The API accepts leads only from the site's server.
+6. The studio owner connects their Stripe account in RepFlow under Settings → Payments.
+7. Create the Firebase project, enable Google, Apple and email/password sign-in, and follow the deploy notes in each app's README.
+
+## RepFlow access
+
+RepFlow is private. Everything in this repo runs locally against the bundled mock (`tools/repflow-mock`) with no RepFlow access.
+
+To connect a deployment to the real RepFlow:
+
+1. Create an account at https://app.repflow.app.
+2. Email evaughan@avenirsolutions.tech with that account's email and the business name.
+3. You'll get the business's RepFlow location and its keys: `REPFLOW_URL`, `REPFLOW_LOCATION`, `REPFLOW_LEAD_KEY` and `REPFLOW_APP_KEY`. Set them on the API.
+
+Keys belong to one location and can be revoked at any time. `business:create --repflow-dir` needs the private RepFlow repo and its production credentials, so only RepFlow operators can run it.
 
 ## Deploy
 

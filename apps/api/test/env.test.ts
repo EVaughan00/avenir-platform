@@ -10,6 +10,7 @@ const PROD: Record<string, string | undefined> = {
   REPFLOW_LOCATION: "studio",
   REPFLOW_APP_KEY: "",
   REPFLOW_LEAD_KEY: "rfl_abc_def",
+  LEAD_INTAKE_SECRET: "prod-lead-intake-secret-000000",
   PUBLIC_API_URL: "https://api.studio.example",
   WEB_BASE_URL: "https://app.studio.example",
   CORS_ORIGINS: "https://app.studio.example,https://studio.example",
@@ -49,6 +50,8 @@ describe("env", () => {
       { REPFLOW_URL: "http://localhost:8811" },
       { PUBLIC_API_URL: "http://localhost:8810" },
       { REPFLOW_LEAD_KEY: undefined },
+      { LEAD_INTAKE_SECRET: undefined },
+      { LEAD_INTAKE_SECRET: "too-short" },
       { REPFLOW_APP_KEY: "rfl_wrong_kind" },
       { APP_ENV: "local", VERCEL: "1" },
     ];

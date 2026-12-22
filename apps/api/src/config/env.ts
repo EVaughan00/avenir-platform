@@ -20,6 +20,7 @@ const LOCAL_DEFAULTS: Record<string, string> = {
   PUBLIC_API_URL: "http://localhost:8810",
   WEB_BASE_URL: "http://localhost:3410",
   CORS_ORIGINS: "http://localhost:3410,http://localhost:3411",
+  LEAD_INTAKE_SECRET: "local-dev-lead-intake-secret",
 };
 
 /** The RepFlow mock, filled in for APP_ENV=local only when REPFLOW_URL is unset: its keys mean nothing to a real RepFlow. */
@@ -72,6 +73,8 @@ const EnvSchema = z
     REPFLOW_APP_KEY: optional.pipe(z.string().startsWith("rfk_").optional()),
     /** A RepFlow lead webhook key, for `POST /webhooks/leads`. */
     REPFLOW_LEAD_KEY: z.string().trim().startsWith("rfl_"),
+    /** Shared with the marketing site's server; `POST /v1/leads` requires it as `X-Lead-Secret`, so only the site can create leads. */
+    LEAD_INTAKE_SECRET: z.string().trim().min(24),
 
     /** This API's public base URL. Checkout from a mobile app returns through `${PUBLIC_API_URL}/v1/checkout/return`. */
     PUBLIC_API_URL: httpUrl,

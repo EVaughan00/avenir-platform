@@ -16,6 +16,7 @@ Copy `.env.example` to `.env.local`.
 | Variable | Purpose |
 |---|---|
 | `API_URL` | API origin, server only. Defaults to `http://localhost:8810` in development. |
+| `LEAD_INTAKE_SECRET` | Server only. The same value as the API's; leads without it are refused. Defaults to the local value in development. |
 | `NEXT_PUBLIC_APP_URL` | Web app origin. Defaults to `http://localhost:3410` in development. |
 | `NEXT_PUBLIC_SITE_URL` | This site's public origin, for canonical URLs, the sitemap and structured data. Defaults to `https://avenirsolutions.tech` in production. Include the base path when one is set. |
 | `NEXT_PUBLIC_BASE_PATH` | Optional path prefix when the site is served under another site, e.g. `/platform`. Empty at a domain root. |
@@ -39,5 +40,5 @@ npm run build -w @template/site
 ## Deploy (Vercel)
 
 1. Create a Vercel project from this repo with **Root Directory** `apps/site`.
-2. Set `API_URL` to the deployed API, `NEXT_PUBLIC_APP_URL` to the deployed web app and `NEXT_PUBLIC_SITE_URL` to the site's address; under a subpath, also set `NEXT_PUBLIC_BASE_PATH`.
+2. Set `API_URL` to the deployed API, `LEAD_INTAKE_SECRET` to the API's value, `NEXT_PUBLIC_APP_URL` to the deployed web app and `NEXT_PUBLIC_SITE_URL` to the site's address; under a subpath, also set `NEXT_PUBLIC_BASE_PATH`.
 3. Point the site's domain at the project.

@@ -9,6 +9,7 @@ vi.stubEnv("PUBLIC_API_URL", "https://api.example.com");
 vi.stubEnv("WEB_BASE_URL", "https://app.example.com");
 vi.stubEnv("CORS_ORIGINS", "https://app.example.com");
 vi.stubEnv("REPFLOW_URL", "https://repflow.test");
+vi.stubEnv("LEAD_INTAKE_SECRET", "test-lead-intake-secret-0000");
 vi.stubEnv("FIREBASE_SERVICE_ACCOUNT", JSON.stringify({ project_id: "demo-template-studio", client_email: "api@example.com", private_key: "unused" }));
 
 vi.mock("../src/lib/firebase.js", () => ({
@@ -27,7 +28,7 @@ describe("without REPFLOW_APP_KEY", () => {
     expect(await (await app.request("/v1/health")).json()).toEqual({ ok: true });
     const lead = await app.request("/v1/leads", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Lead-Secret": "test-lead-intake-secret-0000" },
       body: JSON.stringify({ firstName: "Sam", email: "sam@example.com", source: "Landing page" }),
     });
     expect(lead.status).toBe(202);
