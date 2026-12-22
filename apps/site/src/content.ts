@@ -79,6 +79,14 @@ export const content = {
       { title: "Expensive in total", body: "Stack them to centralize and the monthly bill keeps climbing." },
       { title: "Costly in between", body: "Tools that don't talk to each other leave you copying data and chasing follow-ups by hand. And none of them fit how you work." },
     ],
+    options: {
+      label: "Your options",
+      items: [
+        { name: "White-label tools", body: "Cheap to start, expensive to stack, and never quite yours." },
+        { name: "Hiring a software team", body: "Built for you, but it takes months and a budget sized for much bigger companies." },
+        { name: "Avenir", body: "Built for you, with most projects live in about two weeks, at a price small businesses can afford." },
+      ],
+    },
     promise: ["Our software adapts to your business.", "Your business doesn't have to adapt to software anymore."],
   },
 
@@ -154,11 +162,11 @@ export const content = {
       },
       {
         q: "How long does it take?",
-        a: "It depends on what you need. After the first call you get a dated plan, and you see working pieces within the first few weeks rather than at the end.",
+        a: "Most projects go live in about two weeks. After the first call you get a dated plan, and bigger builds ship in stages so you're using it early rather than waiting for the end.",
       },
       {
         q: "How do you price a project?",
-        a: "We quote each project up front once we understand the scope, so you know the cost before we start. No per-seat fees as your team grows.",
+        a: "We quote each project up front once we understand the scope, at a price a small business can afford, so you know the cost before we start. No per-seat fees as your team grows.",
       },
       {
         q: "I already have a website or a CRM. Do I start over?",

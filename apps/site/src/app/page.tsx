@@ -127,6 +127,20 @@ function Problem() {
             </ul>
           </div>
         </div>
+        <div className="mt-16 md:mt-20">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">{p.options.label}</p>
+          <ul className="mt-4 grid gap-3 md:grid-cols-3">
+            {p.options.items.map((o, i) => {
+              const ours = i === p.options.items.length - 1;
+              return (
+                <li key={o.name} className={ours ? "rounded-xl bg-primary p-6 text-on-primary shadow-lg shadow-primary/20" : "card p-6"}>
+                  <p className="text-lg font-bold">{o.name}</p>
+                  <p className={`mt-2 leading-relaxed ${ours ? "opacity-90" : "text-muted"}`}>{o.body}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
         <p className="mt-16 max-w-4xl font-display text-[clamp(1.6rem,3.4vw,2.6rem)] font-bold leading-tight tracking-tight md:mt-24">
           {p.promise[0]} <span className="text-primary">{p.promise[1]}</span>
         </p>
