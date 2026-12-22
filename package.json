@@ -21,6 +21,7 @@
     "seed": "npm run seed -w @template/api --",
     "admin:grant": "npm run admin:grant -w @template/api --",
     "business:create": "node scripts/business-create.mjs",
+    "connect": "node scripts/connect.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"
   },

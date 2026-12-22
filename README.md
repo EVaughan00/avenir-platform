@@ -58,6 +58,7 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
 |---|---|
 | `npm run kickoff -- --name "Acme Fitness" [--bundle-id com.acme.app]` | Renames the template's identity across every app |
 | `npm run business:create` | Sets the business identity, and with `--repflow-dir` creates the location and its lead key in RepFlow |
+| `npm run connect -- --scope <team> [--api-url <url>]` | Sets a shared lead secret on the Vercel site and API projects, and the site's `API_URL` |
 | `npm run dev` | Mock, API, web app and site in watch mode (`dev:api`, `dev:web`, `dev:site`, `dev:repflow` run one) |
 | `npm run emulators` | Firebase Auth and Firestore emulators |
 | `npm run seed` | Demo accounts in the Auth emulator |
@@ -77,7 +78,13 @@ Email and password sign-in works against the emulator. Google and Apple sign-in 
    ```
 
    This runs RepFlow's `create_location.py` (interactive; skip it with `--location-id` and `--location-slug` for an existing location), mints the location's `rfl_` lead key and writes `REPFLOW_URL`, `REPFLOW_LOCATION` and `REPFLOW_LEAD_KEY` into `apps/api/.env`. It then prints the call the location owner makes to mint the server app key (`REPFLOW_APP_KEY`). Without `--repflow-dir` it only updates the local demo business.
-5. Set `LEAD_INTAKE_SECRET` to the same random value (at least 24 characters, e.g. `openssl rand -hex 24`) on the API and the site. The API accepts leads only from the site's server.
+5. Create the Vercel projects (`<slug>` for the site, `<slug>-api` for the API, `<slug>-web` for the web app; see each app's README), then connect the site to the API:
+
+   ```bash
+   npm run connect -- --scope <vercel-team> --api-url https://api.acmefitness.com
+   ```
+
+   This sets one new `LEAD_INTAKE_SECRET` on both projects (the API accepts leads only from the site's server) and the site's `API_URL`. Pass `--api-project` and `--site-project` for other project names. Redeploy both to apply. Run it again any time to rotate the secret.
 6. The studio owner connects their Stripe account in RepFlow under Settings → Payments.
 7. Create the Firebase project, enable Google, Apple and email/password sign-in, and follow the deploy notes in each app's README.
 
