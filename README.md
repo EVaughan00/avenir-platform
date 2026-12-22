@@ -94,9 +94,9 @@ RepFlow is private. Everything in this repo runs locally against the bundled moc
 
 To connect a deployment to the real RepFlow:
 
-1. Create an account at https://app.repflow.app.
-2. Email evaughan@avenirsolutions.tech with that account's email and the business name.
-3. You'll get the business's RepFlow location and its keys: `REPFLOW_URL`, `REPFLOW_LOCATION`, `REPFLOW_LEAD_KEY` and `REPFLOW_APP_KEY`. Set them on the API.
+1. Email evaughan@avenirsolutions.tech with your email and the business name.
+2. You'll get a RepFlow login (sign in at https://repflow-ai.com/login) and the business's location keys: `REPFLOW_URL`, `REPFLOW_LOCATION`, `REPFLOW_LEAD_KEY` and `REPFLOW_APP_KEY`.
+3. Set the keys on the API.
 
 Keys belong to one location and can be revoked at any time. `business:create --repflow-dir` needs the private RepFlow repo and its production credentials, so only RepFlow operators can run it.
 
