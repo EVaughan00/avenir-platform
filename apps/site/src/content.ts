@@ -7,8 +7,8 @@
 export type Person = { name: string; role: string; years: number; linkedin: string; photo?: string };
 
 const people: Person[] = [
-  { name: "Evan Vaughan", role: "Senior AI and platform engineer", years: 8, linkedin: "https://www.linkedin.com/in/evm-vaughan/" },
-  { name: "Michael Samon", role: "Senior AI and platform engineer", years: 8, linkedin: "https://www.linkedin.com/in/msamon/" },
+  { name: "Evan Vaughan", role: "Senior AI and platform engineer", years: 8, linkedin: "https://www.linkedin.com/in/evm-vaughan/", photo: "/team/evan-vaughan.jpg" },
+  { name: "Michael Samon", role: "Senior AI and platform engineer", years: 8, linkedin: "https://www.linkedin.com/in/msamon/", photo: "/team/michael-samon.jpg" },
 ];
 
 export const content = {
