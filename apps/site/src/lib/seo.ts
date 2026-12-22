@@ -114,6 +114,8 @@ export function llmsTxt(posts: PostSummary[]): string {
     "",
     ...whatYouGet.items.map((i) => `- ${i.title}: ${i.body}`),
     "",
+    `- ${whatYouGet.connections.title}: ${whatYouGet.connections.body} For example: ${whatYouGet.connections.examples.join(", ")}.`,
+    "",
     whatYouGet.proof,
     "",
     "## Questions",

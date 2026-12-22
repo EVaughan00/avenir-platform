@@ -52,7 +52,11 @@ function Hero() {
               </span>
             ))}
           </h1>
-          <p className="mt-7 max-w-xl text-lg leading-relaxed text-muted">{hero.body}</p>
+          <div className="mt-7 max-w-xl space-y-4 text-lg leading-relaxed text-muted">
+            {hero.body.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
           <div className="mt-9 flex flex-wrap gap-3">
             <a href="#contact" className="btn btn-primary">
               {cta}
@@ -341,6 +345,19 @@ function WhatYouGet() {
             );
           })}
         </ul>
+        <div className="card mt-4 grid gap-5 p-6 lg:grid-cols-2 lg:items-center lg:gap-10">
+          <div>
+            <h3 className="text-lg font-semibold tracking-tight">{w.connections.title}</h3>
+            <p className="mt-1.5 leading-relaxed text-muted">{w.connections.body}</p>
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {w.connections.examples.map((e) => (
+              <li key={e} className="rounded-full bg-tint px-3 py-1 text-sm font-medium text-primary">
+                {e}
+              </li>
+            ))}
+          </ul>
+        </div>
         <p className="mt-6 flex items-start gap-3 rounded-2xl bg-surface p-4 leading-relaxed text-muted ring-1 ring-line sm:items-center sm:px-6">
           <span aria-hidden className="mt-1.5 size-2.5 shrink-0 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15 sm:mt-0" />
           {w.proof}

@@ -36,7 +36,7 @@ export const content = {
     serviceType: "Custom software development",
     areaServed: "United States",
     description:
-      "Avenir builds small service businesses their own custom software in two weeks: your website, web app and native iOS and Android apps under your name, plus an AI-powered CRM, built around what you want to ship and how your business runs.",
+      "Avenir builds small businesses their own custom software in two weeks: your website, web app and native iOS and Android apps under your name, plus an AI-powered CRM, connected to the tools you already use.",
   },
 
   nav: [
@@ -53,10 +53,13 @@ export const content = {
   contactLink: "Contact",
 
   hero: {
-    eyebrow: "Custom software for service businesses",
+    eyebrow: "Custom software for small businesses",
     struck: "White label",
     title: ["Your own software,", "built in two weeks."],
-    body: "One system built around how you run, instead of a stack of tools you juggle: your website, web app, iOS and Android apps and CRM, all under your brand.",
+    body: [
+      "We work best with small businesses that need a strong online experience and a better way to communicate with their clients. Instead of juggling six to ten tools, you get two that work together.",
+      "It's fully custom, built on the essentials every business needs, so it takes a fraction of the time.",
+    ],
     secondaryCta: "How it works",
     deliverablesLabel: "Included",
     deliverables: ["Website", "Web app", "iOS", "Android", "CRM"],
@@ -142,7 +145,7 @@ export const content = {
 
   whatYouGet: {
     eyebrow: "What you get",
-    title: "One system, built for you.",
+    title: "Built for you, connected to what you use.",
     body: "Your experience and your communication, wired together, so a lead from your site, a sign-up in your app and a payment land in one place.",
     items: [
       { icon: "site", title: "Marketing website", body: "Fast, search- and AI-friendly, with forms that feed your CRM." },
@@ -152,6 +155,11 @@ export const content = {
       { icon: "crm", title: "RepFlow CRM", body: "One record per client, two-way texting, calls and follow-up, from first enquiry to tenth renewal." },
       { icon: "ai", title: "AI built in", body: "AI voice calling, auto-replies and support, and smart automations, with a hand-off to your team when a person should step in." },
     ],
+    connections: {
+      title: "Connects to what you already use",
+      body: "Rely on another tool or data source? If it's reachable online, we can build it into your product.",
+      examples: ["Your CRM", "Booking systems", "Garmin", "Social networks", "Exercise databases", "Nutrition databases"],
+    },
     proof: "This site and the CRM behind it run on the same platform. Send the form below and you land in our RepFlow as a lead.",
   },
 
