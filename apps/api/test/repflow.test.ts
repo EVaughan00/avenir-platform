@@ -110,6 +110,12 @@ describe("error mapping", () => {
     }
   });
 
+  it("shows staff why a text was refused", () => {
+    expect(map(409, "consent_opt_out")).toMatchObject({ status: 409, code: "conflict", message: "RepFlow says no" });
+    expect(map(422, "no_sender")).toMatchObject({ status: 409, code: "conflict", message: "RepFlow says no" });
+    expect(map(502, "provider_error")).toMatchObject({ status: 502, code: "upstream_error" });
+  });
+
   it("tells the client to buy a package the apps sell", () => {
     const pkg = (name: string, kind: string, price_cents: number | null) => ({ name, kind, price_cents });
     const e = map(402, "ENTITLEMENT_REQUIRED", {

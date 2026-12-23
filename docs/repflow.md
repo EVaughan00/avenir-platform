@@ -30,7 +30,7 @@ Booking API calls go to `${REPFLOW_URL}/api/public/v1/locations/${REPFLOW_LOCATI
 | `GET /server/clients?q=` | server key | `GET /v1/admin/clients` |
 | `GET /server/clients/{id}` | server key | `Client` everywhere (`/v1/me`, admin), with status and entitlements |
 | `GET /server/sessions?start=&end=` | server key | `GET /v1/admin/schedule` |
-| `POST /server/clients/{id}/messages` | server key | `POST /v1/admin/clients/:id/sms` |
+| `POST /server/clients/{id}/messages` with `channel: "sms"` | server key | `POST /v1/admin/clients/:id/sms` |
 | `POST /webhooks/leads` | `Authorization: Bearer rfl_…` | `POST /v1/leads` |
 
 ### Dependence on open RepFlow pull requests
@@ -93,7 +93,7 @@ RepFlow errors are `{ detail, error: { code, message, … } }`. Request validati
 
 | RepFlow | API |
 |---|---|
-| `FULL`, `ALREADY_BOOKED`, `SLOT_UNAVAILABLE`, `OUTSIDE_BOOKING_WINDOW`, `SESSION_STARTED`, `SESSION_CANCELLED`, `INVALID_STATE`, `ACCOUNT_AMBIGUOUS`, `MESSAGE_BLOCKED` | `409 conflict` with RepFlow's message |
+| `FULL`, `ALREADY_BOOKED`, `SLOT_UNAVAILABLE`, `OUTSIDE_BOOKING_WINDOW`, `SESSION_STARTED`, `SESSION_CANCELLED`, `INVALID_STATE`, `ACCOUNT_AMBIGUOUS`, and a refused text (`consent_opt_out`, `suppressed`, `invalid_destination`, `muted`, `no_address`, `no_sender`, `unconfirmed`, `consent_unknown`) | `409 conflict` with RepFlow's message |
 | `ENTITLEMENT_REQUIRED` | `409 conflict`: "You need a package that covers this session. Buy one of: …" with the names of the `purchasable_packages` the apps sell (one-time, with a price) |
 | `PAYMENTS_NOT_CONFIGURED` | `409 conflict`: "Online payments aren't set up for this studio yet." |
 | `*_NOT_FOUND` (not `LOCATION_NOT_FOUND`) | `404 not_found` |

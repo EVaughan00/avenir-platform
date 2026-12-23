@@ -149,7 +149,8 @@ describe("repflow mock", () => {
     expect((await call(app, "GET", `/server/sessions?start=${day(0)}&end=${day(7)}`)).status).toBe(409);
     const rosters = (await (await call(app, "GET", `/server/sessions?start=${day(0)}&end=${day(6)}`)).json()) as any[];
     expect(rosters[0]).toMatchObject({ session: { id: expect.any(String) }, bookings: [] });
-    const sent = await call(app, "POST", "/server/clients/c_priya/messages", { body: "See you at 6!" });
+    expect((await call(app, "POST", "/server/clients/c_priya/messages", { body: "See you at 6!" })).status).toBe(422);
+    const sent = await call(app, "POST", "/server/clients/c_priya/messages", { channel: "sms", body: "See you at 6!" });
     expect(sent.status).toBe(202);
     const { messages } = (await (await app.request("http://repflow.test/dev/outbox")).json()) as any;
     expect(messages).toMatchObject([{ client_id: "c_priya", to: "+13035550122", body: "See you at 6!" }]);

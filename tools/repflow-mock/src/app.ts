@@ -208,10 +208,12 @@ export function createApp(seed: Seed = loadSeed()) {
 
   api.post("/server/clients/:id/messages", async (c) => {
     const client = store.client(c.req.param("id"));
-    const text = str((await jsonBody(c)).body);
+    const message = await jsonBody(c);
+    if (message.channel !== "sms") throw new ValidationError(["body", "channel"], "Only sms is supported here");
+    const text = str(message.body);
     if (!text || text.length > 1600) throw new ValidationError(["body", "body"], "String should have 1 to 1600 characters");
     const id = crypto.randomUUID().replaceAll("-", "");
-    if (!client.phone) throw new RepFlowError("MESSAGE_BLOCKED", "This client cannot be texted right now", { reason: "no_destination", communication_id: id });
+    if (!client.phone) throw new RepFlowError("no_address", "This client has no phone number");
     store.outbox.push({ id, client_id: client.client_id, to: client.phone, body: text, sent_at: iso(Date.now()) });
     return c.json({ communication_id: id, status: "queued" }, 202);
   });

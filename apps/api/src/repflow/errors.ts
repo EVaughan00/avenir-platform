@@ -32,7 +32,18 @@ const CONFLICTS = new Set([
   "SESSION_CANCELLED",
   "INVALID_STATE",
   "ACCOUNT_AMBIGUOUS",
-  "MESSAGE_BLOCKED",
+]);
+
+/** Refusals of a text, which staff see with the reason RepFlow gives (RepFlow `docs/inbox-api.md`, "Send errors"). */
+const TEXT_REFUSALS = new Set([
+  "consent_opt_out",
+  "suppressed",
+  "invalid_destination",
+  "muted",
+  "no_address",
+  "no_sender",
+  "unconfirmed",
+  "consent_unknown",
 ]);
 
 /** Refusals of this deployment's RepFlow settings (key or location), not of the person's request. */
@@ -42,7 +53,7 @@ const MISCONFIGURED = new Set(["INVALID_API_KEY", "SERVER_KEY_REQUIRED", "ORIGIN
 export function toApiError(error: RepFlowError, what: string): ApiError {
   const { code, status, body } = error;
   const message = error.message;
-  if (code && CONFLICTS.has(code)) return conflict(message);
+  if (code && (CONFLICTS.has(code) || TEXT_REFUSALS.has(code))) return conflict(message);
   if (code === "ENTITLEMENT_REQUIRED") {
     // Only packages the apps can sell; RepFlow also lists recurring and unpriced ones.
     const names = (body.error?.purchasable_packages ?? []).filter(isBuyable).map((p) => p.name);

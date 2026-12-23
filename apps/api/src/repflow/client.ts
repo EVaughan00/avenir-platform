@@ -228,7 +228,7 @@ export class RepFlow {
   }
 
   async sendSms(clientId: string, body: string): Promise<void> {
-    await this.call<unknown>("POST", `/server/clients/${segment(clientId)}/messages`, { body });
+    await this.call<unknown>("POST", `/server/clients/${segment(clientId)}/messages`, { channel: "sms", body });
   }
 
   // --- client sessions ---------------------------------------------------------
