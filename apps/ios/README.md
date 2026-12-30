@@ -1,6 +1,6 @@
 # Template Studio iOS
 
-The SwiftUI app for clients: sign in, the schedule with booking and cancelling, offerings with checkout, and the account with packages and upcoming bookings. It talks only to the API in `docs/api.md`. Admin features are in the web app.
+The SwiftUI app for clients: sign in, the schedule with booking and cancelling, offerings with checkout, and the account with the membership, packages and upcoming bookings. It talks only to the API in `docs/api.md`. Staff features and personal links are in the web app; an account connected there is connected here.
 
 ## Requirements
 
@@ -67,7 +67,7 @@ ci_scripts/                 Xcode Cloud post-clone script
 
 ## Checkout
 
-Buy calls `POST /v1/checkout` with `returnUrl` set to `com.example.templatestudio://checkout` (the bundle id as a URL scheme) and opens the returned URL in an ephemeral `ASWebAuthenticationSession`. The session closes when the checkout page redirects to that URL. The purchase shows in Account once the provider's webhook has confirmed it. Payments never use in-app purchase.
+Buy calls `POST /v1/checkout` with `returnUrl` set to `com.example.templatestudio://checkout` (the bundle id as a URL scheme) and opens the returned URL in an ephemeral `ASWebAuthenticationSession`. The session closes when the checkout page redirects to that URL. The app then asks for `/v1/me` until the package with the checkout's id is there. Update card opens the provider's card page the same way. Payments never use in-app purchase.
 
 ## Production
 

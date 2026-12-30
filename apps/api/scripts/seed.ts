@@ -4,6 +4,7 @@
  *   npm run seed
  * Needs the emulators and the RepFlow mock running.
  */
+import { deleteUser } from "../src/account-store.js";
 import { meOf } from "../src/accounts.js";
 import { env } from "../src/config/env.js";
 import { auth } from "../src/lib/firebase.js";
@@ -30,6 +31,8 @@ for (const account of ACCOUNTS) {
   const user = existing ? await auth().updateUser(existing.uid, props) : await auth().createUser(props);
   await auth().setCustomUserClaims(user.uid, account.role ? { role: account.role } : null);
 
+  // A restarted mock has lost the links, which the API would take for staff having removed them.
+  await deleteUser(user.uid);
   const me = await meOf({ uid: user.uid, email: account.email, emailVerified: true, displayName: account.displayName, role: account.role ?? "client" });
   if (!me.client && !me.staff) throw new Error(`Nobody in RepFlow has the email ${account.email}. Is the RepFlow mock running with seed/business.json?`);
   console.log(`${account.email}: ${me.staff ? `staff, ${me.staff.roleName}` : `client ${me.client!.id}`}${me.role === "admin" ? ", admin" : ""}`);

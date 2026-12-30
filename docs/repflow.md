@@ -1,6 +1,6 @@
 # RepFlow integration
 
-RepFlow is the system of record for clients, offerings, schedules, bookings, packages, payments and client SMS. This project keeps none of that itself. The API reaches RepFlow through one HTTP client (`apps/api/src/repflow/`) that calls RepFlow's **public booking API v1** (RepFlow `docs/booking-api.md`) and its **lead webhook** (RepFlow `docs/lead-webhook.md`).
+RepFlow is the system of record for clients, offerings, schedules, bookings, packages, payments and client SMS. This project keeps none of that itself. The API reaches RepFlow through one HTTP client (`apps/api/src/repflow/`) that calls RepFlow's **public booking API v1** (RepFlow `docs/client-app-api.md`) and its **lead webhook** (RepFlow `docs/lead-webhook.md`).
 
 ## Configuration
 
@@ -8,10 +8,30 @@ RepFlow is the system of record for clients, offerings, schedules, bookings, pac
 |---|---|
 | `REPFLOW_URL` | RepFlow API origin, e.g. `http://localhost:8811` (the mock) or `http://localhost:8080` (a local RepFlow). |
 | `REPFLOW_LOCATION` | The studio's RepFlow location, by slug (`template-studio`) or id. |
-| `REPFLOW_APP_KEY` | A booking API key minted with `app_kind: server` (`rfk_…`). Optional: without it the API serves only `/v1/health` and `/v1/leads`, and every other route answers `503 unavailable`. |
+| `REPFLOW_APP_KEY` | A booking API key minted with `app_kind: server` (`rfk_…`). Optional: without it the API serves only `/v1/health`, `/v1/leads` and the blog, and every other route answers `503 unavailable`. |
 | `REPFLOW_LEAD_KEY` | A lead webhook key (`rfl_…`). |
 
 Booking API calls go to `${REPFLOW_URL}/api/public/v1/locations/${REPFLOW_LOCATION}/…`. The server key goes in `X-RepFlow-Key`; RepFlow refuses it on any request carrying an `Origin` header, so it never leaves the backend.
+
+`npm run repflow:connect` writes all four (see Connecting a real RepFlow).
+
+### Scopes
+
+A server key can do what its connected app's scopes allow. The API needs:
+
+| Scope | For |
+|---|---|
+| `clients:sign_in` | Acting as a client to book and pay |
+| `clients:read` | Client search and detail |
+| `clients:write` | Erasing a client who closes their account and never bought or booked |
+| `links:write` | Linking accounts, personal links |
+| `messages:write` | Texts from the staff area |
+| `bookings:read` | The roster |
+| `packages:read`, `packages:write` | The package editor |
+| `purchases:write` | Canceling or keeping a membership |
+| `staff:read` | The team and what each role allows |
+
+A route whose scope is missing answers `503 unavailable`, and the API logs `SCOPE_REQUIRED`.
 
 ## RepFlow routes used
 
@@ -22,52 +42,53 @@ Booking API calls go to `${REPFLOW_URL}/api/public/v1/locations/${REPFLOW_LOCATI
 | `GET /packages` | server key | `GET /v1/offerings` |
 | `GET /sessions?start=&end=` | server key | Class sessions in `GET /v1/schedule` |
 | `GET /offerings/{id}/slots?start=&end=` | server key | Appointment slots in `GET /v1/schedule` |
-| `POST /auth/server-session` | server key | Client access tokens; linking and creating clients |
+| `POST /auth/server-session` | server key | Client access tokens |
+| `POST /server/links`, `DELETE /server/links/{person}/{uid}` | server key | Linking accounts to clients and staff |
+| `POST /server/link-codes` | server key | Personal links |
 | `GET /me/bookings?scope=all` | server key + client token | `GET /v1/me/bookings` |
 | `POST /me/bookings` | server key + client token | `POST /v1/bookings` |
 | `DELETE /me/bookings/{id}` | server key + client token | `DELETE /v1/bookings/:id` |
 | `POST /me/checkout` | server key + client token | `POST /v1/checkout` |
+| `POST /me/payment-portal` | server key + client token | `POST /v1/me/payment-portal` |
 | `GET /server/clients?q=` | server key | `GET /v1/admin/clients` |
-| `GET /server/clients/{id}` | server key | `Client` everywhere (`/v1/me`, admin), with status and entitlements |
+| `GET /server/clients/{id}` | server key | `Client` everywhere (`/v1/me`, staff area), with status, entitlements and membership |
+| `DELETE /server/clients/{id}` | server key | `DELETE /v1/me` |
+| `PATCH /server/clients/{id}/entitlements/{id}` | server key | `PATCH /v1/me/packages/:id`, `DELETE /v1/me` |
+| `GET /server/staff`, `GET /server/staff/{id}` | server key | `GET /v1/admin/team`, and what a staff member can open |
+| `GET /server/packages`, `POST`, `PATCH /{id}` | server key | `/v1/admin/packages` |
 | `GET /server/sessions?start=&end=` | server key | `GET /v1/admin/schedule` |
 | `POST /server/clients/{id}/messages` with `channel: "sms"` | server key | `POST /v1/admin/clients/:id/sms` |
 | `POST /webhooks/leads` | `Authorization: Bearer rfl_…` | `POST /v1/leads` |
 
-### Dependence on open RepFlow pull requests
+Texts, personal links and package changes made by staff carry `X-RepFlow-Staff` with their RepFlow id. RepFlow records them as the author and checks their permission. An admin who is not on the team acts as the app.
 
-| Piece | Needs |
-|---|---|
-| Server keys, `POST /auth/server-session`, `/server/*` | RepFlow PR #19 (server keys) |
-| `POST /me/checkout`, `price_cents` and `currency` on packages, `PAYMENTS_NOT_CONFIGURED` | RepFlow PR #18 (studio payments) |
-| Catalog, sessions, slots, `/me/*` bookings, lead webhook | Shipped |
+## Account links
 
-Against a RepFlow without PR #19, deploy without `REPFLOW_APP_KEY`: lead capture works and everything else answers 503. Without PR #18, `GET /v1/offerings` is empty (no package has a price) and checkout fails with `upstream_error`.
+RepFlow never sees a Firebase token. `POST /server/links` names the account by its Firebase uid (`external_user_id`) and says whether it is asked as a `client` or `staff`. The API sends an email only when Firebase has verified it, because RepFlow links whoever has that email.
 
-## Client sessions
+- `linked` and `created` name the person. With `create`, RepFlow makes a lead when nobody has the email.
+- `needs_confirmation` means RepFlow could not tell. The account waits as `needs_help`.
+- `not_found` means nobody matched.
 
-The apps sign in with Firebase; RepFlow never sees a Firebase token. The API acts for a person through a RepFlow **server session**: `POST /auth/server-session { email, first_name, last_name }` returns an access token for the client with that email, creating the client as a lead (`lead_source` `RepFlow: Branded App`) when the email is new.
+`users/{uid}` keeps the last answer: `clientLink`, `repflowClientId`, `staffLink`, `repflowStaffId`, and when an unmatched account was last tried. An unmatched account is tried again after 15 minutes. A link is checked with RepFlow at most once a minute per API instance, so one removed or moved there takes effect here. A link that staff removed is not made again by email; it takes a personal link or staff choosing the client.
 
-Linking a Firebase account (`GET /v1/me` with no `users/{uid}` link, or a link to a client RepFlow no longer has):
+### Client tokens
 
-1. No email on the account: no client.
-2. An email Firebase has not verified: no client, and nothing is created. A server session vouches that the caller owns the email, so it would sign the person into whichever client has it.
-3. Otherwise the API starts a server session with the email. For a client account it also sends the Firebase display name split into first and last name, so RepFlow creates a lead when nobody has the email. An admin account sends no name and gets no client when RepFlow answers `SIGNUP_REQUIRED`.
-4. `ACCOUNT_AMBIGUOUS` (several clients share the email): no client, and the signed-in routes say to ask the studio.
-5. Otherwise the API stores `users/{uid}.repflowClientId`.
-
-For `/me` calls the API needs the linked client's access token. Tokens are cached in memory per process, keyed by client id, until one minute before `expires_at`. On a cache miss the API starts a new server session with the email on the client's RepFlow record and checks that it resolves to the same client id; concurrent requests for one client share that session. On a `401 UNAUTHENTICATED` the API drops the token and retries the call once with a new session. Refresh tokens are not stored: they are single-use, and serverless instances sharing one would race.
+`/me` calls need the client's access token, from `POST /auth/server-session { client_id }`. Tokens are cached in memory per process until one minute before `expires_at`, and concurrent requests for one client share a session. On a `401 UNAUTHENTICATED` the API drops the token and retries the call once with a new session. Refresh tokens are not stored: they are single-use, and serverless instances sharing one would race.
 
 ## Mapping
 
 | Template | RepFlow |
 |---|---|
 | `Business` | Location root: `name`, `timezone`. `phone` and `email` are `null`; the public API does not expose them, and the site falls back to its own content. |
-| `Offering` | A package that is one-time and has `price_cents` (RepFlow checkout refuses recurring packages). `id` is the package id, `price` is `price_cents` and `currency`, `sessions` is `session_credits`, `durationDays` is `validity_days`. |
+| `Offering` | A package with `price_cents`. `id` is the package id, `price` is `price_cents` and `currency`, `interval` is `recurring_interval`, `paymentPlan` is `payment_plan`, `sessions` is `session_credits`, `durationDays` is `validity_days`. |
 | `Offering.kind` | Recurring: `membership`. Covers only appointment offerings: `appointment`. Credits and at most 14 days: `intro`. Unlimited credits: `membership`. Otherwise `class_pack`. |
 | `Session` (class) | A class session: `title`, `start_at`, `end_at`, staff names joined, `location_room`, `capacity`, `spots_left`. |
 | `Session` (appointment) | An open slot of an appointment offering: the offering's title and room, the slot's staff member, `capacity` and `spotsLeft` 1. |
 | `Client` | `GET /server/clients/{id}`: the record and its entitlements. |
-| `Client.packages` | Entitlements with status `active` that have not ended: `package_id`, `package_name`, `credits_remaining`, `ends_at`. |
+| `Client.packages` | Entitlements with status `active` that have not ended: `id`, `package_id`, `package_name`, `credits_remaining`, `ends_at`. `renews` and `renewsAt` come from `plan_cancel_at_period_end` and `plan_period_end` while the plan is being charged. |
+| `Client.membership` | The record's `membership`, without its notes for staff. |
+| `AdminPackage.onlineSale` | `sync.state`, with `synced` as `ready`. No price: `no_price`. No `sync`: `off`. |
 | `Client.status` | From the record's `status` (and `active`): `lead` → `lead`; `membership` → `member`; `intro_package` → `trial` when every active package maps to kind `intro`, else `member`; `lapsed` and `inactive`, or `active: false` → `inactive`. |
 | `Booking` | A booking view. `endsAt` is the start plus the offering's `duration_minutes`; `kind` is the offering's kind; `status` is `cancelled` for a cancelled booking and `booked` for every other status (`booked`, `waitlisted`, `checked_in`, `no_show`). |
 | Admin attendees | Roster bookings with status `booked`, `checked_in` or `no_show`. |
@@ -93,20 +114,19 @@ RepFlow errors are `{ detail, error: { code, message, … } }`. Request validati
 
 | RepFlow | API |
 |---|---|
-| `FULL`, `ALREADY_BOOKED`, `SLOT_UNAVAILABLE`, `OUTSIDE_BOOKING_WINDOW`, `SESSION_STARTED`, `SESSION_CANCELLED`, `INVALID_STATE`, `ACCOUNT_AMBIGUOUS`, and a refused text (`consent_opt_out`, `suppressed`, `invalid_destination`, `muted`, `no_address`, `no_sender`, `unconfirmed`, `consent_unknown`) | `409 conflict` with RepFlow's message |
-| `ENTITLEMENT_REQUIRED` | `409 conflict`: "You need a package that covers this session. Buy one of: …" with the names of the `purchasable_packages` the apps sell (one-time, with a price) |
+| `FULL`, `ALREADY_BOOKED`, `SLOT_UNAVAILABLE`, `OUTSIDE_BOOKING_WINDOW`, `SESSION_STARTED`, `SESSION_CANCELLED`, `INVALID_STATE`, `ALREADY_OWNED`, `PACKAGE_CHANGED`, `PACKAGE_NOT_FOR_SALE`, `PLAN_NOT_AVAILABLE`, `PORTAL_NOT_OFFERED`, `CLIENT_HAS_HISTORY`, and a refused text (`consent_opt_out`, `suppressed`, `invalid_destination`, `muted`, `no_address`, `no_sender`, `unconfirmed`, `consent_unknown`) | `409 conflict` with RepFlow's message |
+| `ENTITLEMENT_REQUIRED` | `409 conflict`: "You need a package that covers this session. Buy one of: …" with the names of the `purchasable_packages` the apps sell |
 | `PAYMENTS_NOT_CONFIGURED` | `409 conflict`: "Online payments aren't set up for this studio yet." |
 | `*_NOT_FOUND` (not `LOCATION_NOT_FOUND`) | `404 not_found` |
-| `INVALID_API_KEY`, `SERVER_KEY_REQUIRED`, `ORIGIN_NOT_ALLOWED`, `LOCATION_NOT_FOUND` | `503 unavailable`, logged: the deployment's key or location is wrong |
+| `STAFF_NOT_ALLOWED` | `403 forbidden` |
+| `INVALID_API_KEY`, `SERVER_KEY_REQUIRED`, `SCOPE_REQUIRED`, `ORIGIN_NOT_ALLOWED`, `LOCATION_NOT_FOUND`, `LOCATION_INACTIVE` | `503 unavailable`, logged: the deployment's key, scopes or location are wrong |
 | `INVALID_INPUT`, or a 400 or 422 without a code | `400 bad_request` with the message |
 | `UNAVAILABLE` | `502 upstream_error` with RepFlow's message |
 | Anything else, including `RATE_LIMITED` and no answer within 10 seconds | `502 upstream_error`, logged without the query string |
 
-A `RATE_LIMITED` server session (another request is signing up the same email) is retried once after `retry_after_seconds`.
-
 ## Payments
 
-A studio owner connects their own Stripe account in RepFlow (RepFlow `docs/payments.md`). `POST /v1/checkout` asks RepFlow for a hosted checkout for the package with `success_url` and `cancel_url` built from the app's return URL (`docs/api.md`). RepFlow grants the package when Stripe reports the payment, so the next `GET /v1/me` shows it.
+A studio owner connects their own Stripe account in RepFlow (RepFlow `docs/payments.md`). `POST /v1/checkout` asks RepFlow for a hosted checkout for the package with `success_url` and `cancel_url` built from the app's return URL (`docs/api.md`). RepFlow grants the package, under the checkout's id, when Stripe reports the payment. Memberships and payment plans are charged by Stripe; `POST /me/payment-portal` gives its page for changing the card.
 
 ## Contract limits
 
@@ -117,20 +137,20 @@ What RepFlow has that the template contract cannot show, or the reverse:
 - The template has no waitlist, check-in or no-show statuses; they read as `booked`.
 - A signed-in client's booked appointment is not in `GET /v1/schedule`, because RepFlow's public sessions are classes only and the slot is taken. It is in `GET /v1/me/bookings`.
 - `Business.phone` and `email` are `null`.
-- New clients are created by the server session with `lead_source` `RepFlow: Branded App`, not through the lead webhook.
+- Roles are created and edited in RepFlow. Its server API only reads the team.
 
 ## Local mock
 
 `tools/repflow-mock` implements the routes above, with RepFlow's shapes and error envelope, in memory on port 8811, seeded from `seed/business.json`. See its README.
 
-## Pointing at a real RepFlow
+## Connecting a real RepFlow
 
-1. `npm run business:create -- --repflow-dir <path to repflow-live-fastapi> --env local|dev|prod --repflow-url <url>` creates the location, mints the lead key and writes `REPFLOW_URL`, `REPFLOW_LOCATION` and `REPFLOW_LEAD_KEY` into `apps/api/.env`.
-2. The location owner mints a server key (RepFlow has no script for it) and sets it as `REPFLOW_APP_KEY`:
+`npm run repflow:connect -- --url <repflow> --web-url <web app>` asks for the scopes above through RepFlow's connection requests (RepFlow `docs/app-connections.md`), waits for a RepFlow admin to approve, and writes the four variables to `apps/api/.env`. The open request and its claim token are kept in `.repflow-connection.json`, which git ignores, until the keys arrive.
 
-   ```http
-   POST /api/locations/{location_id}/booking-api-keys
-   Authorization: Bearer <owner's Firebase ID token>
+Without connection requests, someone with the location's apps permission does it in the RepFlow dashboard:
 
-   {"label": "Template API", "app_kind": "server"}
-   ```
+1. Add a connected app with the scopes above and the landing page `<web app>/link`.
+2. Create a server key for it: `REPFLOW_APP_KEY`.
+3. Ask a RepFlow admin for a lead webhook key: `REPFLOW_LEAD_KEY`.
+
+If the keys are lost, create new ones on the same connected app. Account links belong to the app, so a second app starts with none.

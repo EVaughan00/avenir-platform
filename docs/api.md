@@ -6,12 +6,14 @@ The web app, the marketing site and both mobile apps talk only to this API. The 
 - JSON in and out, camelCase fields, ISO 8601 timestamps with offset.
 - Signed-in routes take `Authorization: Bearer <Firebase ID token>`.
 - Errors: `{ "error": { "code": "not_found", "message": "Human readable" } }` with a matching HTTP status. Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `conflict`, `upstream_error`, `unavailable` (the deployment's RepFlow connection is not set up: no app key, in which case only health, leads and the blog work, or RepFlow refused the key or location), `internal` (an unexpected failure, status 500).
-- Roles come from the Firebase custom claim `role`: `admin` or absent (client).
+- An account is a client, staff, or an admin. Staff are people on the location's team in RepFlow, and their role's permissions decide which areas they can open. An admin has the Firebase custom claim `role: admin` and every area.
 
 ## Types
 
 ```ts
 type Money = { amount: number; currency: string }        // amount in minor units (cents)
+
+type PaymentPlan = { installments: number; amount: Money }   // `amount` each month
 
 type Business = { name: string; timezone: string; phone: string | null; email: string | null }
 
@@ -21,6 +23,8 @@ type Offering = {
   kind: "intro" | "class_pack" | "membership" | "appointment"
   description: string | null
   price: Money
+  interval: "week" | "month" | "year" | null   // how often a membership charges `price`; null = one payment
+  paymentPlan: PaymentPlan | null              // paying in monthly installments instead
   sessions: number | null        // sessions included; null = unlimited or not applicable
   durationDays: number | null    // validity; null = no expiry
 }
@@ -37,7 +41,24 @@ type Session = {                 // a bookable class or appointment slot
   spotsLeft: number
 }
 
-type ClientPackage = { offeringId: string; name: string; remainingSessions: number | null; expiresAt: string | null }
+type ClientPackage = {
+  id: string                     // the checkout's id, for a package bought at checkout
+  offeringId: string
+  name: string
+  remainingSessions: number | null
+  expiresAt: string | null
+  renews: boolean | null         // whether a running membership renews; null for anything else
+  renewsAt: string | null        // the next charge, or the end of a canceled membership
+}
+
+type Membership = {              // what the client holds, in words RepFlow writes for them
+  state: "starting" | "active" | "canceling" | "past_due" | "paused" | "ended"
+  name: string | null
+  label: string
+  detail: string | null
+  action: "none" | "update_card" | "contact"
+  cardOnFile: boolean            // a card is being charged, so the card page can open
+}
 
 type Client = {
   id: string                     // RepFlow client id
@@ -47,6 +68,7 @@ type Client = {
   phone: string | null
   status: "lead" | "trial" | "member" | "inactive"
   packages: ClientPackage[]
+  membership: Membership | null
 }
 
 type Booking = {
@@ -85,7 +107,44 @@ type AdminBlogPost = AdminBlogPostSummary & {
   metaDescription: string | null
 }
 
-type Me = { uid: string; email: string | null; displayName: string | null; role: "admin" | "client"; client: Client | null }
+type Area = "clients" | "messages" | "schedule" | "packages" | "team" | "blog"
+
+type Me = {
+  uid: string
+  email: string | null
+  displayName: string | null
+  role: "admin" | "staff" | "client"
+  areas: Area[]                  // the parts of the staff area this person can open
+  staff: { id: string; roleName: string } | null
+  client: Client | null
+  clientLink: {
+    status: "linked" | "no_email" | "verify_email" | "needs_help" | "unlinked" | "none"
+    message: string | null       // what to tell the person when they are not linked
+  }
+}
+
+type Account = { uid: string; email: string | null; displayName: string | null }
+
+type TeamMember = { id: string; name: string; email: string; roleName: string; active: boolean; areas: Area[]; account: Account | null }
+
+type AdminPackage = {
+  id: string
+  name: string
+  description: string | null
+  billing: "one_time" | "recurring"
+  interval: "week" | "month" | "year" | null
+  price: Money | null            // null = staff give it and nobody buys it online
+  paymentPlan: PaymentPlan | null
+  sessions: number | null
+  durationDays: number | null
+  coversAll: boolean             // it books every service, else those in `serviceIds`
+  serviceIds: string[]
+  listed: boolean                // clients see it for sale
+  active: boolean                // false once archived
+  onlineSale: "ready" | "pending" | "changed" | "error" | "off" | "no_price"
+  onlineSaleError: string | null
+  updatedAt: string
+}
 ```
 
 ## Public routes
@@ -107,29 +166,97 @@ type Me = { uid: string; email: string | null; displayName: string | null; role:
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/v1/me` | | `Me` |
+| DELETE | `/v1/me` | | `204`; closes the account |
+| POST | `/v1/me/link` | `{ code }` | `Me`, linked to the person the code names |
+| PATCH | `/v1/me/packages/:id` | `{ renews }` | `Me`; `false` cancels a membership at the end of the paid period, `true` keeps it |
+| POST | `/v1/me/payment-portal` | `{ returnUrl? }` | `{ url }`: the processor's page for changing the card |
 | GET | `/v1/me/bookings` | | `{ bookings: Booking[] }` upcoming first |
 | POST | `/v1/bookings` | `{ sessionId }` | `201 Booking` (`409 conflict` when full, already booked or already started) |
 | DELETE | `/v1/bookings/:id` | | `204` (only the caller's own booking) |
-| POST | `/v1/checkout` | `{ offeringId, returnUrl? }` | `{ url }` to open in a browser |
+| POST | `/v1/checkout` | `{ offeringId, returnUrl?, installments? }` | `{ url, checkoutId }`; open `url` in a browser. `installments` picks the payment plan |
 
-`GET /v1/me` links the Firebase account to a RepFlow client the first time it is called, and again if the linked client is gone from RepFlow: it opens a RepFlow server session for the account's email, which finds that client or creates a lead (lead source `RepFlow: Branded App`) named from the Firebase display name. It does this only when the account's email is verified (`email_verified` in the ID token; always true for Google and Apple). The link is stored at `users/{uid}`.
+### Account links
 
-`client` is `null` when the account has no email, when its email is not verified, when several RepFlow clients share the email, or for an admin with no client record. The other signed-in routes then return `400 bad_request` with a message saying which. An admin also gets `null` while RepFlow cannot answer, so the admin area still opens.
+An account is linked to one RepFlow client, one staff member, or both. RepFlow keeps the links and does the matching. `GET /v1/me` links an account the first time it is called:
 
-## Admin routes (`role: admin`)
+1. If the account's verified email belongs to someone on the team, the account is linked to them.
+2. If it belongs to one client, the account is linked to that client.
+3. If it belongs to nobody, RepFlow creates a lead named from the Firebase display name. Staff and admins get no lead.
 
-| Method | Path | Body / query | Response |
-|---|---|---|---|
-| GET | `/v1/admin/clients` | `q` (name, email or phone) | `{ clients: Client[] }` |
-| GET | `/v1/admin/clients/:id` | | `{ client: Client, bookings: Booking[] }` |
-| GET | `/v1/admin/schedule` | `from`, `to` | `{ sessions: (Session & { attendees: { clientId, name }[] })[] }` |
-| POST | `/v1/admin/clients/:id/sms` | `{ body }` | `202 { queued: true }` |
-| GET | `/v1/admin/blog` | | `{ posts: AdminBlogPostSummary[] }`, last edited first |
-| POST | `/v1/admin/blog` | A post (below) | `201 AdminBlogPost`, a draft |
-| GET | `/v1/admin/blog/:id` | | `AdminBlogPost` |
-| PATCH | `/v1/admin/blog/:id` | `updatedAt`, and any of the post's fields | `AdminBlogPost`; the status stays as it is |
-| DELETE | `/v1/admin/blog/:id` | | `204` |
-| POST | `/v1/admin/blog/:id/publish`, `/v1/admin/blog/:id/unpublish` | `updatedAt` | `AdminBlogPost` |
+An email is verified when the ID token says `email_verified`, which is always true for Google and Apple. `clientLink.status` says why an account has no client:
+
+| Status | Meaning | Way out |
+|---|---|---|
+| `no_email` | The account has no email | A personal link |
+| `verify_email` | The email is not verified | Verify it, then call `GET /v1/me` again |
+| `needs_help` | RepFlow could not tell which client it is, e.g. two share the email | A personal link, or staff choose the client |
+| `unlinked` | Staff removed the link | As above |
+| `none` | Staff or an admin with no client record | None needed |
+
+A **personal link** is `<web app>/link?link_code=…`. Whoever signs in with it is linked to the person it was made for, whatever their email. It works once and expires after 14 days. The web app sends its code to `POST /v1/me/link`.
+
+The other signed-in routes return `400 bad_request` with `clientLink.message` when the account has no client. While RepFlow cannot answer, an admin gets `client: null`, so the blog still opens.
+
+`DELETE /v1/me` stops any membership from renewing, removes the links and deletes the Firebase account. RepFlow erases a client who only signed up, and keeps one with purchases or bookings.
+
+## Staff routes
+
+Each route needs an area. A missing one returns `403 forbidden`.
+
+| Area | RepFlow permission (any of) |
+|---|---|
+| `clients` | `inbox`, `pipeline`, `manage_clients` |
+| `messages` | `inbox` |
+| `schedule` | `calendar`, `manage_schedule` |
+| `packages` | `manage_packages` |
+| `team` | `manage_staff` |
+| `blog` | `marketing` |
+
+Roles are created in RepFlow, custom ones included. A changed role takes effect within a minute.
+
+| Method | Path | Area | Body / query | Response |
+|---|---|---|---|---|
+| GET | `/v1/admin/clients` | `clients` | `q` (name, email or phone) | `{ clients: Client[] }` |
+| GET | `/v1/admin/clients/:id` | `clients` | | `{ client: Client, bookings: Booking[], account: Account \| null }` |
+| POST | `/v1/admin/clients/:id/invite` | `messages` | | `201 { url, expiresAt }`, a personal link |
+| POST | `/v1/admin/clients/:id/sms` | `messages` | `{ body }` | `202 { queued: true }` |
+| GET | `/v1/admin/accounts` | `messages` | | `{ accounts: (Account & { status: "needs_help" \| "unlinked" })[] }`, waiting for a client |
+| POST | `/v1/admin/accounts/:uid/client` | `messages` | `{ clientId }` | `204`; `409 conflict` when another account has the client |
+| DELETE | `/v1/admin/accounts/:uid/client` | `messages` | | `204` |
+| GET | `/v1/admin/schedule` | `schedule` | `from`, `to` | `{ sessions: (Session & { attendees: { clientId, name }[] })[] }` |
+| GET | `/v1/admin/packages` | `packages` | | `{ packages: AdminPackage[], services: { id, name, kind }[] }` |
+| POST | `/v1/admin/packages` | `packages` | A package (below) | `201 AdminPackage` |
+| PATCH | `/v1/admin/packages/:id` | `packages` | `updatedAt`, and any of the package's fields except `billing` | `AdminPackage` |
+| GET | `/v1/admin/team` | `team` | | `{ team: TeamMember[] }` |
+| POST | `/v1/admin/team/:id/invite` | `team` | | `201 { url, expiresAt }`, a personal link |
+| DELETE | `/v1/admin/team/:id/account` | `team` | | `204`; `403` when the person's role allows more than the caller's |
+| GET | `/v1/admin/blog` | `blog` | | `{ posts: AdminBlogPostSummary[] }`, last edited first |
+| POST | `/v1/admin/blog` | `blog` | A post (below) | `201 AdminBlogPost`, a draft |
+| GET | `/v1/admin/blog/:id` | `blog` | | `AdminBlogPost` |
+| PATCH | `/v1/admin/blog/:id` | `blog` | `updatedAt`, and any of the post's fields | `AdminBlogPost`; the status stays as it is |
+| DELETE | `/v1/admin/blog/:id` | `blog` | | `204` |
+| POST | `/v1/admin/blog/:id/publish`, `/v1/admin/blog/:id/unpublish` | `blog` | `updatedAt` | `AdminBlogPost` |
+
+## Packages
+
+A package lives in RepFlow. Creating or changing one here writes it there, and RepFlow adds it to the studio's payment processor.
+
+| Field | Rules |
+|---|---|
+| `name` | Required, up to 120 characters |
+| `billing` | Required: `one_time` or `recurring`. Fixed once the package exists |
+| `description` | Up to 4,000 characters |
+| `interval` | `week`, `month` or `year`, for `recurring` |
+| `price` | `Money`, or `null` for a package that is not sold online |
+| `paymentPlan` | `{ installments, amount }`, 2 to 24 monthly payments of `amount` minor units, or `null` |
+| `sessions`, `durationDays` | At least 1, or `null` for unlimited and no end |
+| `coversAll`, `serviceIds` | What it books |
+| `listed` | Whether clients see it for sale |
+| `active` | Only when changing one: `false` archives it |
+
+`POST` takes an `Idempotency-Key` header; repeating a key returns the package it created. `PATCH` returns `409 conflict` when the package has changed since `updatedAt`.
+
+`onlineSale` says whether people can pay for it now: `ready`, `pending` or `changed` while the processor catches up, `error` with `onlineSaleError`, `off` when the studio has no processor connected, and `no_price`.
 
 ## Blog
 
@@ -154,7 +281,7 @@ The API sanitizes the HTML on every write. It keeps headings, paragraphs, lists,
 
 Payments run through RepFlow. Each studio connects its own processor (Stripe today) in RepFlow's settings, so this project holds no processor keys, no webhooks and no card data.
 
-`POST /v1/checkout` resolves the caller's RepFlow client and asks RepFlow for a hosted checkout page for the offering. The app opens the returned `url`. When the client pays, the processor notifies RepFlow, which records the sale and grants the package; the next `GET /v1/me` shows it. If the studio has not connected a processor, the call returns `409 conflict`.
+`POST /v1/checkout` resolves the caller's RepFlow client and asks RepFlow for a hosted checkout page for the offering. The app opens the returned `url`. When the client pays, the processor notifies RepFlow, which records the sale and grants the package under the id `checkoutId`. An app can ask for `GET /v1/me` until a package with that id appears. If the studio has not connected a processor, the call returns `409 conflict`.
 
 `returnUrl` is where the browser lands after paying or cancelling. Without one, it is the web app's root (`WEB_BASE_URL`). The API adds a `checkout` query parameter, replacing any already there, so the page can tell the outcome apart:
 
@@ -167,6 +294,8 @@ Payments run through RepFlow. Each studio connects its own processor (Stripe tod
 
 - **Web:** an http(s) URL on one of the API's allowed web origins (`CORS_ORIGINS` or `WEB_BASE_URL`). Any other origin returns `400 bad_request`.
 - **Mobile:** an app deep link whose scheme is in `APP_URL_SCHEMES` (default `com.example.templatestudio`), e.g. `com.example.templatestudio://checkout`. Processors only redirect to http(s), so the API hands RepFlow `${PUBLIC_API_URL}/v1/checkout/return?to=<encoded deep link>`, which redirects to the deep link with its `checkout` parameter, e.g. `com.example.templatestudio://checkout?checkout=cancelled`. Any other scheme returns `400 bad_request`.
+
+`POST /v1/me/payment-portal` takes the same `returnUrl`, and the processor's card page returns to it without a `checkout` parameter.
 
 | Method | Path | Query | Response |
 |---|---|---|---|

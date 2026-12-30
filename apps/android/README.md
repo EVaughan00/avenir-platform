@@ -1,6 +1,6 @@
 # Template Studio Android
 
-The Android app for clients, in Kotlin and Jetpack Compose with a Material 3 theme built from `brand.config.json`. It talks only to the API in `docs/api.md`. Admin features are on the web app.
+The Android app for clients, in Kotlin and Jetpack Compose with a Material 3 theme built from `brand.config.json`. It talks only to the API in `docs/api.md`. Staff features and personal links are on the web app; an account connected there is connected here.
 
 ## Requirements
 
@@ -52,8 +52,8 @@ app/src/debug/ Local network permission and the cleartext exception for 10.0.2.2
 
 - **Sign in.** Email and password (sign in or create account), Google through Credential Manager, Apple through Firebase's web flow (`OAuthProvider("apple.com")`).
 - **Schedule.** `GET /v1/schedule` for the next seven days, grouped by day. Book (`POST /v1/bookings`), or Cancel (`DELETE /v1/bookings/:id`) for sessions in `GET /v1/me/bookings`.
-- **Offerings.** `GET /v1/offerings`. Buy calls `POST /v1/checkout` with `returnUrl` `com.example.templatestudio://checkout` and opens the returned URL in a Custom Tab. After paying or cancelling, the provider redirects to that link with `checkout=success` or `checkout=cancelled`, which the main activity handles: the Custom Tab closes, and after a payment Account opens and reloads `/v1/me` with the new package.
-- **Account.** `GET /v1/me` (name, status, packages), upcoming bookings with Cancel, and sign out. An email sign-up gets a verification email. While `client` is null and the email is unverified (the email belongs to an existing studio client), Account shows "Verify your email" with Resend and "I've verified", which reloads the Firebase user, refreshes the ID token and reloads `/v1/me`.
+- **Offerings.** `GET /v1/offerings`. Buy, Join or the installments button calls `POST /v1/checkout` with `returnUrl` `com.example.templatestudio://checkout` and opens the returned URL in a Custom Tab. After paying or cancelling, the provider redirects to that link with `checkout=success` or `checkout=cancelled`, which the main activity handles: the Custom Tab closes, and after a payment Account opens and asks for `/v1/me` until the new package is there.
+- **Account.** `GET /v1/me` (name, status, membership, packages), upcoming bookings with Cancel, sign out and delete account. A membership can be canceled or kept, and Update card opens the provider's card page in a Custom Tab. An email sign-up gets a verification email. While `clientLink.status` is `verify_email`, Account shows "Verify your email" with Resend and "I've verified", which reloads the Firebase user, refreshes the ID token and reloads `/v1/me`.
 
 ## Branding
 
