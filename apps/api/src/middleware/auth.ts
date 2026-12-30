@@ -1,5 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
-import { adminStaff, staffOf } from "../accounts.js";
+import { adminStaff, staffOf, type Staff } from "../accounts.js";
 import { forbidden, unauthenticated } from "../lib/errors.js";
 import { auth } from "../lib/firebase.js";
 import type { Area } from "../types.js";
@@ -14,7 +14,14 @@ export interface User {
   role: "admin" | "client";
 }
 
-export type AppEnv = { Variables: { user: User } };
+export type AppEnv = {
+  Variables: {
+    user: User;
+    /** What `requireArea` let the caller into, and for anyone but an admin, as which staff member. */
+    area: Area;
+    staff: Staff | null;
+  };
+};
 
 const isAuthError = (error: unknown) => String((error as { code?: unknown })?.code ?? "").startsWith("auth/");
 
@@ -40,23 +47,23 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** Admits admins, and staff whose RepFlow role opens the area. */
 export const requireArea = (area: Area): MiddlewareHandler<AppEnv> => async (c, next) => {
   const user = c.get("user");
+  const staff = user.role === "admin" ? null : await staffOf(user);
   if (user.role !== "admin") {
-    const staff = await staffOf(user);
     if (!staff?.areas.length) throw forbidden("Staff only");
     if (!staff.areas.includes(area)) throw forbidden("Your role doesn't include this.");
   }
+  c.set("area", area);
+  c.set("staff", staff);
   await next();
 };
 
 /**
- * The staff member RepFlow records as the author, and whose permission it checks. An admin who is not on the team, or
- * whose role lacks the permission, acts as the app.
+ * The staff member RepFlow records as the author of what a `requireArea` route does, and whose permission it checks. An
+ * admin who is not on the team, or whose role does not open the area, acts as the app.
  */
-export async function actorOf(c: Context<AppEnv>, permission: string): Promise<string | undefined> {
-  const user = c.get("user");
-  if (user.role !== "admin") return (await staffOf(user))?.id;
-  const staff = await adminStaff(user);
-  return staff?.permissions.includes(permission) ? staff.id : undefined;
+export async function actorOf(c: Context<AppEnv>): Promise<string | undefined> {
+  const staff = c.get("staff") ?? (await adminStaff(c.get("user")));
+  return staff?.areas.includes(c.get("area")) ? staff.id : undefined;
 }
 
 export const currentUser = (c: Context<AppEnv>) => c.get("user");

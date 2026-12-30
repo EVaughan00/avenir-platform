@@ -83,11 +83,8 @@ export interface Package {
   currency: string;
   payment_plan: { installments: number; amount_cents: number } | null;
   active: boolean;
-  audience: "individual" | "group";
   listed: boolean;
   show_price: boolean;
-  external_reference: string | null;
-  category_id: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -250,11 +247,8 @@ const toPackage = (p: SeedPackage): Package => ({
   currency: p.currency ?? "usd",
   payment_plan: p.payment_plan ?? null,
   active: true,
-  audience: "individual",
   listed: true,
   show_price: true,
-  external_reference: null,
-  category_id: null,
   created_by: null,
   created_at: iso(Date.now()),
   updated_at: iso(Date.now()),
@@ -266,6 +260,8 @@ function priceDisplay(p: Package): string | null {
   const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: p.currency, minimumFractionDigits: p.price_cents % 100 ? 2 : 0 }).format(p.price_cents / 100);
   return p.kind === "recurring" ? `${amount}/${p.recurring_interval}` : amount;
 }
+
+const isBilling = (e: Entitlement) => e.plan_status === "active" || e.plan_status === "past_due";
 
 /** In-memory booking engine: the subset of RepFlow's rules the template exercises. */
 export class Store {
@@ -510,13 +506,10 @@ export class Store {
       first_name,
       last_name: rest.join(" "),
       email: s.email,
-      avatar_url: null,
       status,
       role: s.role,
       role_name: role?.name ?? s.role,
       permissions: status === "active" ? (role?.permissions ?? []) : [],
-      shown_to_clients: s.shown_to_clients ?? false,
-      public_title: s.public_title ?? null,
     };
   }
 
@@ -833,13 +826,13 @@ export class Store {
 
   /** A package as clients see it, without its price when that is not shown before checkout. */
   publicPackage(p: Package) {
-    const { active: _a, audience: _u, listed: _l, show_price, external_reference: _e, category_id: _c, created_by: _b, created_at: _ca, updated_at: _ua, ...view } = p;
+    const { active: _a, listed: _l, show_price, created_by: _b, created_at: _ca, updated_at: _ua, ...view } = p;
     return show_price ? view : { ...view, price_cents: null, price_display: null, payment_plan: null };
   }
 
   /** A package as those who edit it see it. */
   editorPackage(p: Package) {
-    const sync = p.price_cents !== null && this.location.payments_connected ? { provider: "stripe", state: "synced", error: null, changed_there: {}, synced_at: p.updated_at } : null;
+    const sync = p.price_cents !== null && this.location.payments_connected ? { provider: "stripe", state: "synced", error: null, synced_at: p.updated_at } : null;
     return { ...p, sync };
   }
 
@@ -884,7 +877,7 @@ export class Store {
     if (p.price_cents === null) throw new RepFlowError("PACKAGE_NOT_FOR_SALE", "This package is not sold online");
     if (input.pay_in_installments && !p.payment_plan) throw new RepFlowError("PLAN_NOT_AVAILABLE", "This package has no payment plan");
     if (!this.location.payments_connected) throw new RepFlowError("PAYMENTS_NOT_CONFIGURED", "Online payments are not set up for this location");
-    const paying = this.clientEntitlements(clientId).some((e) => e.package_id === p.id && (e.plan_status === "active" || e.plan_status === "past_due"));
+    const paying = this.clientEntitlements(clientId).some((e) => e.package_id === p.id && isBilling(e));
     if (paying) throw new RepFlowError("ALREADY_OWNED", p.kind === "recurring" ? "You already have this membership" : "You are still paying for this package");
     const checkout: Checkout = { id: crypto.randomUUID(), client_id: clientId, package_id: p.id, ...input, paid: false };
     this.checkouts.set(checkout.id, checkout);
@@ -909,7 +902,7 @@ export class Store {
   setCancelAtPeriodEnd(clientId: string, entitlementId: string, cancel: boolean): Entitlement {
     const e = this.entitlements.get(entitlementId);
     if (!e || e.client_id !== clientId) throw new RepFlowError("ENTITLEMENT_NOT_FOUND", "Package not found");
-    if (e.kind !== "recurring" || (e.plan_status !== "active" && e.plan_status !== "past_due")) throw new RepFlowError("INVALID_STATE", "This is not a running membership");
+    if (e.kind !== "recurring" || !isBilling(e)) throw new RepFlowError("INVALID_STATE", "This is not a running membership");
     e.plan_cancel_at_period_end = cancel;
     return e;
   }

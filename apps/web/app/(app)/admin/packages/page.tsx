@@ -14,6 +14,7 @@ const SALE: Record<AdminPackage["onlineSale"], string | null> = {
   error: "Not on sale: the payment processor refused it",
   off: "Not on sale: no payment processor",
   no_price: "No price, given by staff only",
+  hidden_price: "Not in the app: RepFlow hides its price until checkout",
 };
 
 /** The studio's packages, held in RepFlow. */

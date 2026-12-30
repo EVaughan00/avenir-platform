@@ -1,5 +1,4 @@
 import { db } from "./lib/firebase.js";
-import type { User } from "./middleware/auth.js";
 import type { Account } from "./types.js";
 
 /** `users/{uid}`: how a Firebase account stands with its RepFlow client and staff member. RepFlow holds the links. */
@@ -9,13 +8,15 @@ export interface UserDoc {
   repflowClientId?: string | null;
   /**
    * `linked`; `needs_help` when RepFlow could not tell which client it is; `unlinked` when staff removed the link;
-   * `none` when nobody matched. Without a value the account has not been matched yet.
+   * `none` when nobody matched. Without a value RepFlow has no link yet: it gets one to `repflowClientId` when that is
+   * set, and is matched otherwise.
    */
-  clientLink?: "linked" | "needs_help" | "unlinked" | "none";
-  /** When RepFlow was last asked to match the account to a client without success, in ms. */
+  clientLink?: "linked" | "needs_help" | "unlinked" | "none" | null;
+  /** When RepFlow last had no client for the account, in ms. */
   clientCheckedAt?: number;
   repflowStaffId?: string | null;
-  staffLink?: "linked" | "unlinked" | "none";
+  /** As `clientLink`. */
+  staffLink?: "linked" | "unlinked" | "none" | null;
   staffCheckedAt?: number;
 }
 
@@ -26,12 +27,12 @@ export const readUser = async (uid: string) => (await users().doc(uid).get()).da
 export const saveUser = (uid: string, changes: Partial<UserDoc>) => users().doc(uid).set(changes, { merge: true });
 
 /** Saves with the account's email and name, which staff see when they link it by hand. */
-export const saveAccount = (user: Pick<User, "uid" | "email" | "displayName">, changes: Partial<UserDoc>) =>
+export const saveAccount = (user: Account, changes: Partial<UserDoc>) =>
   saveUser(user.uid, { email: user.email, displayName: user.displayName, ...changes });
 
 export const deleteUser = (uid: string) => users().doc(uid).delete();
 
-const toAccount = (id: string, doc: UserDoc): Account => ({ uid: id, email: doc.email ?? null, displayName: doc.displayName ?? null });
+export const toAccount = (id: string, doc: UserDoc): Account => ({ uid: id, email: doc.email ?? null, displayName: doc.displayName ?? null });
 
 /** Accounts whose field has this value, up to `limit`. */
 export async function accountsWhere<K extends keyof UserDoc>(field: K, value: UserDoc[K], limit = 50): Promise<{ account: Account; doc: UserDoc }[]> {
@@ -48,4 +49,9 @@ export async function accountOfClient(clientId: string): Promise<Account | null>
 
 export async function accountOfStaff(staffId: string): Promise<Account | null> {
   return (await accountsWhere("repflowStaffId", staffId)).find(({ doc }) => doc.staffLink === "linked")?.account ?? null;
+}
+
+/** The connected accounts of the whole team, by staff id. */
+export async function staffAccounts(): Promise<Map<string, Account>> {
+  return new Map((await accountsWhere("staffLink", "linked", 500)).map(({ account, doc }) => [doc.repflowStaffId!, account]));
 }

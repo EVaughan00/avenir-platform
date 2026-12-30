@@ -57,5 +57,5 @@ export const meRoutes = new Hono<AppEnv>()
     const body = await parseBody(c, z.object({ offeringId: z.string().min(1), returnUrl: z.string().optional(), installments: z.boolean().optional() }));
     const urls = checkoutReturnUrls(body.returnUrl);
     const who = await clientOf(currentUser(c));
-    return c.json(await repflow().checkout(who, { offeringId: body.offeringId, installments: body.installments ?? false, ...urls }));
+    return c.json(await repflow().checkout(who, { offeringId: body.offeringId, installments: body.installments, ...urls }));
   });

@@ -56,8 +56,8 @@ export type Membership = {
   label: string;
   detail: string | null;
   action: "none" | "update_card" | "contact";
-  /** Whether a card is being charged, so the payment page can open. */
-  cardOnFile: boolean;
+  /** Whether the processor's card page can open. */
+  canUpdateCard: boolean;
 };
 
 export type Client = {
@@ -86,7 +86,7 @@ export type Attendee = { clientId: string; name: string };
 /** A part of the staff area (`staff-access.ts`). */
 export type Area = "clients" | "messages" | "schedule" | "packages" | "team" | "blog";
 
-/** Whether the account is linked to a client, and what to tell the person when it is not. */
+/** Whether the account is linked to a client, and what to tell a client whose account is not. */
 export type ClientLink = { status: "linked" | "no_email" | "verify_email" | "needs_help" | "unlinked" | "none"; message: string | null };
 
 export type Me = {
@@ -127,7 +127,7 @@ export type AdminPackage = {
   listed: boolean;
   /** False once archived. */
   active: boolean;
-  onlineSale: "ready" | "pending" | "changed" | "error" | "off" | "no_price";
+  onlineSale: "ready" | "pending" | "changed" | "error" | "off" | "no_price" | "hidden_price";
   onlineSaleError: string | null;
   updatedAt: string;
 };

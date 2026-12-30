@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { InviteButton } from "@/components/invite";
 import { Badge, Button, Loading, Notice, PageHeader } from "@/components/ui";
-import { api, errorText, useQuery } from "@/lib/api";
+import { api, errorText, useAction, useQuery } from "@/lib/api";
 import type { Area, TeamMember } from "@/lib/types";
 
 const AREA_NAMES: Record<Area, string> = { clients: "Clients", messages: "Texts and accounts", schedule: "Roster", packages: "Packages", team: "Team", blog: "Blog" };
@@ -11,21 +10,17 @@ const AREA_NAMES: Record<Area, string> = { clients: "Clients", messages: "Texts 
 /** The studio's team from RepFlow, what each role opens here, and who is connected. */
 export default function TeamPage() {
   const { data, error, refetch } = useQuery<{ team: TeamMember[] }>("/v1/admin/team");
-  const [pending, setPending] = useState<string | null>(null);
-  const [failure, setFailure] = useState("");
+  const { pending, busy, error: failure, run } = useAction();
 
-  async function disconnect(member: TeamMember) {
+  function disconnect(member: TeamMember) {
     if (!confirm(`Disconnect ${member.name}'s account? They lose the staff area until they open a new personal link.`)) return;
-    setPending(member.id);
-    setFailure("");
-    try {
-      await api(`/v1/admin/team/${encodeURIComponent(member.id)}/account`, { method: "DELETE" });
-      await refetch();
-    } catch (err) {
-      setFailure(errorText(err));
-    } finally {
-      setPending(null);
-    }
+    void run(
+      async () => {
+        await api(`/v1/admin/team/${encodeURIComponent(member.id)}/account`, { method: "DELETE" });
+        await refetch();
+      },
+      { key: member.id },
+    );
   }
 
   return (
@@ -53,7 +48,7 @@ export default function TeamPage() {
                 {m.account ? (
                   <div className="flex items-start justify-between gap-3 text-sm">
                     <span className="min-w-0 truncate text-muted">Signs in as {m.account.email ?? m.account.displayName}</span>
-                    <Button variant="ghost" size="sm" onClick={() => disconnect(m)} busy={pending === m.id} disabled={pending !== null}>
+                    <Button variant="ghost" size="sm" onClick={() => disconnect(m)} busy={pending === m.id} disabled={busy}>
                       Disconnect
                     </Button>
                   </div>

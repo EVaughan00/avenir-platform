@@ -23,7 +23,7 @@ A server key can do what its connected app's scopes allow. The API needs:
 |---|---|
 | `clients:sign_in` | Acting as a client to book and pay |
 | `clients:read` | Client search and detail |
-| `clients:write` | Erasing a client who closes their account and never bought or booked |
+| `clients:write` | The lead webhook key, and erasing a client who closes their account and never bought or booked |
 | `links:write` | Linking accounts, personal links |
 | `messages:write` | Texts from the staff area |
 | `bookings:read` | The roster |
@@ -47,7 +47,7 @@ A route whose scope is missing answers `503 unavailable`, and the API logs `SCOP
 | `POST /server/link-codes` | server key | Personal links |
 | `GET /me/bookings?scope=all` | server key + client token | `GET /v1/me/bookings` |
 | `POST /me/bookings` | server key + client token | `POST /v1/bookings` |
-| `DELETE /me/bookings/{id}` | server key + client token | `DELETE /v1/bookings/:id` |
+| `DELETE /me/bookings/{id}` | server key + client token | `DELETE /v1/bookings/:id`, `DELETE /v1/me` |
 | `POST /me/checkout` | server key + client token | `POST /v1/checkout` |
 | `POST /me/payment-portal` | server key + client token | `POST /v1/me/payment-portal` |
 | `GET /server/clients?q=` | server key | `GET /v1/admin/clients` |
@@ -70,7 +70,9 @@ RepFlow never sees a Firebase token. `POST /server/links` names the account by i
 - `needs_confirmation` means RepFlow could not tell. The account waits as `needs_help`.
 - `not_found` means nobody matched.
 
-`users/{uid}` keeps the last answer: `clientLink`, `repflowClientId`, `staffLink`, `repflowStaffId`, and when an unmatched account was last tried. An unmatched account is tried again after 15 minutes. A link is checked with RepFlow at most once a minute per API instance, so one removed or moved there takes effect here. A link that staff removed is not made again by email; it takes a personal link or staff choosing the client.
+`users/{uid}` keeps the last answer: `clientLink`, `repflowClientId`, `staffLink`, `repflowStaffId`, and when an account without a link was last tried. It is tried again after 15 minutes. A link is checked with RepFlow at most once a minute per API instance, so one removed or moved there takes effect here. A link that staff removed is not made again by email; it takes a personal link, staff choosing the client, or a link made in RepFlow.
+
+RepFlow answers a link code with the link an account already has. To move an account, the API removes that link and tries the code again. Meanwhile `users/{uid}` keeps the person's id with no `clientLink` (or `staffLink`), which makes the next request link the account to that id. An attempt that stops halfway therefore gives the old link back.
 
 ### Client tokens
 
@@ -88,7 +90,7 @@ RepFlow never sees a Firebase token. `POST /server/links` names the account by i
 | `Client` | `GET /server/clients/{id}`: the record and its entitlements. |
 | `Client.packages` | Entitlements with status `active` that have not ended: `id`, `package_id`, `package_name`, `credits_remaining`, `ends_at`. `renews` and `renewsAt` come from `plan_cancel_at_period_end` and `plan_period_end` while the plan is being charged. |
 | `Client.membership` | The record's `membership`, without its notes for staff. |
-| `AdminPackage.onlineSale` | `sync.state`, with `synced` as `ready`. No price: `no_price`. No `sync`: `off`. |
+| `AdminPackage.onlineSale` | `sync.state`, with `synced` as `ready`. No price: `no_price`. `show_price: false`: `hidden_price`, since `GET /packages` leaves such a price out. No `sync`: `off`. |
 | `Client.status` | From the record's `status` (and `active`): `lead` → `lead`; `membership` → `member`; `intro_package` → `trial` when every active package maps to kind `intro`, else `member`; `lapsed` and `inactive`, or `active: false` → `inactive`. |
 | `Booking` | A booking view. `endsAt` is the start plus the offering's `duration_minutes`; `kind` is the offering's kind; `status` is `cancelled` for a cancelled booking and `booked` for every other status (`booked`, `waitlisted`, `checked_in`, `no_show`). |
 | Admin attendees | Roster bookings with status `booked`, `checked_in` or `no_show`. |
@@ -121,8 +123,9 @@ RepFlow errors are `{ detail, error: { code, message, … } }`. Request validati
 | `STAFF_NOT_ALLOWED` | `403 forbidden` |
 | `INVALID_API_KEY`, `SERVER_KEY_REQUIRED`, `SCOPE_REQUIRED`, `ORIGIN_NOT_ALLOWED`, `LOCATION_NOT_FOUND`, `LOCATION_INACTIVE` | `503 unavailable`, logged: the deployment's key, scopes or location are wrong |
 | `INVALID_INPUT`, or a 400 or 422 without a code | `400 bad_request` with the message |
+| `RATE_LIMITED` | `503 unavailable`: "Too many tries. Wait 15 minutes and try again." |
 | `UNAVAILABLE` | `502 upstream_error` with RepFlow's message |
-| Anything else, including `RATE_LIMITED` and no answer within 10 seconds | `502 upstream_error`, logged without the query string |
+| Anything else, including no answer within 10 seconds | `502 upstream_error`, logged without the query string |
 
 ## Payments
 
@@ -153,4 +156,4 @@ Without connection requests, someone with the location's apps permission does it
 2. Create a server key for it: `REPFLOW_APP_KEY`.
 3. Ask a RepFlow admin for a lead webhook key: `REPFLOW_LEAD_KEY`.
 
-If the keys are lost, create new ones on the same connected app. Account links belong to the app, so a second app starts with none.
+If the keys are lost, create a new server key on the same connected app and ask a RepFlow admin for a new lead webhook key. Account links belong to the app, so a second app starts with none.

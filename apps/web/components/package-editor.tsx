@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Badge, Button, Field, Notice } from "@/components/ui";
 import { api, ApiError, errorText } from "@/lib/api";
 import { currencyDecimals } from "@/lib/format";
@@ -18,8 +18,8 @@ export function PackageEditor({ pkg, services, currency: defaultCurrency, reload
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [outdated, setOutdated] = useState(false);
-  // One key for this form, so a repeated Save can't create the package twice.
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  // Saving the same contents again repeats the key, so a Save that timed out can't create the package twice.
+  const lastTry = useRef({ contents: "", key: "" });
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   useUnsavedWarning(dirty && busy === null);
 
@@ -43,10 +43,12 @@ export function PackageEditor({ pkg, services, currency: defaultCurrency, reload
     event.preventDefault();
     const problem = problemWith(form);
     if (problem) return setError(problem);
+    const contents = JSON.stringify(form);
+    if (lastTry.current.contents !== contents) lastTry.current = { contents, key: crypto.randomUUID() };
     void send("save", () =>
       pkg
         ? api(`/v1/admin/packages/${encodeURIComponent(pkg.id)}`, { method: "PATCH", body: { ...changesTo(saved, form, currency), updatedAt: pkg.updatedAt } })
-        : api("/v1/admin/packages", { method: "POST", idempotencyKey, body: { ...toRequest(form, currency), billing: form.billing } }),
+        : api("/v1/admin/packages", { method: "POST", idempotencyKey: lastTry.current.key, body: { ...toRequest(form, currency), billing: form.billing } }),
     );
   }
 

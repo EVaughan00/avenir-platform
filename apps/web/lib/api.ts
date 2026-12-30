@@ -44,6 +44,25 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
+/** Runs an action for a button: which one is pending, and why the last one failed. */
+export function useAction() {
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  /** `leaves` keeps it pending once it has worked, while the page changes. */
+  const run = useCallback(async (action: () => Promise<unknown>, { key = "", leaves = false } = {}) => {
+    setPending(key);
+    setError("");
+    try {
+      await action();
+      if (!leaves) setPending(null);
+    } catch (err) {
+      setError(errorText(err));
+      setPending(null);
+    }
+  }, []);
+  return { pending, busy: pending !== null, error, run };
+}
+
 /** Fetches a GET route; `path` null skips. Keeps the last result on screen while a new one loads. */
 export function useQuery<T>(path: string | null) {
   const [result, setResult] = useState<{ path: string; data?: T; error?: unknown } | null>(null);

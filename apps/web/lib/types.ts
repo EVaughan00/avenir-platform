@@ -57,7 +57,7 @@ export type Membership = {
   detail: string | null;
   action: "none" | "update_card" | "contact";
   /** Whether a card is being charged, so the payment page can open. */
-  cardOnFile: boolean;
+  canUpdateCard: boolean;
 };
 
 export type Client = {
@@ -125,7 +125,7 @@ export type AdminPackage = {
   listed: boolean;
   /** False once archived. */
   active: boolean;
-  onlineSale: "ready" | "pending" | "changed" | "error" | "off" | "no_price";
+  onlineSale: "ready" | "pending" | "changed" | "error" | "off" | "no_price" | "hidden_price";
   onlineSaleError: string | null;
   updatedAt: string;
 };

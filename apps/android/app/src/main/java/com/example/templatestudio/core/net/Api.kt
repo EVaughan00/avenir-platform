@@ -49,9 +49,8 @@ class Api(private val token: suspend () -> String?, baseUrl: String = AppConfig.
         json.decodeFromString(call("POST", "v1", "checkout", body = json.encodeToString(CheckoutRequest(offeringId, installments, AppConfig.CHECKOUT_RETURN_URL))))
 
     /** Cancels a membership at the end of its paid period, or keeps it. */
-    suspend fun setRenews(packageId: String, renews: Boolean) {
-        call("PATCH", "v1", "me", "packages", packageId, body = json.encodeToString(RenewsRequest(renews)))
-    }
+    suspend fun setRenews(packageId: String, renews: Boolean): Me =
+        json.decodeFromString(call("PATCH", "v1", "me", "packages", packageId, body = json.encodeToString(RenewsRequest(renews))))
 
     /** The provider's page for changing the card. It returns to [AppConfig.CARD_RETURN_URL]. */
     suspend fun paymentPortal(): String =

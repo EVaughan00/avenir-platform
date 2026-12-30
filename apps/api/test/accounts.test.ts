@@ -77,6 +77,13 @@ describe("linking clients", () => {
     expect(await repflow("POST", "/server/links", { external_user_id: "u_jordan" })).toMatchObject({ client_id: "c_jordan" });
   });
 
+  it("links an account with a saved client to that client, whatever the emails say now", async () => {
+    docs.set("users/u_jordan", { repflowClientId: "c_jordan", email: "client@template.test" });
+    expect((await me("u_jordan moved@example.com")).client.id).toBe("c_jordan");
+    docs.set("users/u_gone", { repflowClientId: "c_gone", email: "gone@example.com" });
+    expect((await me("u_gone gone@example.com")).client.status).toBe("lead");
+  });
+
   it("asks for help when RepFlow can't tell who it is, and staff choose the client", async () => {
     mock = useRepflowMock(sharedEmail());
     const waiting = await me(JORDAN);
@@ -124,6 +131,19 @@ describe("linking clients", () => {
     expect(await me(JORDAN)).toMatchObject({ client: { id: before }, staff: { id: "u_sam" } });
   });
 
+  it("gives back the link when redeeming a code stops halfway", async () => {
+    await me(NIA);
+    await me(JORDAN);
+    const nia = (await me(NIA)).client.id;
+    const taken = (await repflow("POST", "/server/link-codes", { client_id: nia })).code;
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) statuses.push((await call("POST", "/v1/me/link", JORDAN, { code: taken })).status);
+    expect(statuses).toContain(503); // RepFlow has had enough tries
+    expect((await call("GET", "/v1/me", JORDAN)).status).toBe(503);
+    vi.useFakeTimers({ now: Date.now() + 16 * 60_000, toFake: ["Date"] });
+    expect((await me(JORDAN)).client.id).toBe("c_jordan");
+  });
+
   it("refuses to give a client two accounts", async () => {
     await me(JORDAN);
     await me(NIA);
@@ -143,6 +163,15 @@ describe("linking clients", () => {
     expect((await me(NIA)).clientLink.status).toBe("unlinked");
     expect((await repflow("GET", `/server/clients/${nia}`)).client.client_id).toBe(nia);
     expect((await call("GET", "/v1/admin/accounts", ADMIN)).body.accounts).toHaveLength(2);
+  });
+
+  it("picks up a link restored in RepFlow", async () => {
+    await me(JORDAN);
+    await call("DELETE", "/v1/admin/accounts/u_jordan/client", ADMIN);
+    expect((await me(JORDAN)).clientLink.status).toBe("unlinked");
+    await repflow("POST", "/server/links", { external_user_id: "u_jordan", link_code: (await repflow("POST", "/server/link-codes", { client_id: "c_jordan" })).code });
+    vi.useFakeTimers({ now: Date.now() + 16 * 60_000, toFake: ["Date"] });
+    expect((await me(JORDAN)).client.id).toBe("c_jordan");
   });
 
   it("matches the account again when its client was deleted in RepFlow", async () => {
@@ -202,6 +231,30 @@ describe("staff", () => {
     expect(team.find((t: any) => t.id === "u_sam")).toMatchObject({ roleName: "Assistant Coach", account: { email: "sam@home.example" } });
   });
 
+  it("moves an account to the staff member its invite names, and keeps the one it has when it can't", async () => {
+    const both = "u_sam_app sam@template.test";
+    expect((await me(both)).staff.id).toBe("u_sam");
+    await call("POST", "/v1/me/link", both, { code: (await repflow("POST", "/server/link-codes", { client_id: "c_marcus" })).code });
+    const { code } = await repflow("POST", "/server/link-codes", { staff_user_id: "u_maya" });
+    expect((await call("POST", "/v1/me/link", both, { code })).body).toMatchObject({ staff: { id: "u_maya" }, client: { id: "c_marcus" } });
+    expect((await call("POST", "/v1/me/link", both, { code })).status).toBe(400);
+    expect(await me(both)).toMatchObject({ staff: { id: "u_maya" }, client: { id: "c_marcus" } });
+  });
+
+  it("refuses a request whose sender leaves the team while it is made", async () => {
+    const seed = loadSeed();
+    mock = useRepflowMock(seed);
+    await me(MAYA);
+    const { requireArea, actorOf } = await import("../src/middleware/auth.js");
+    const vars = new Map<string, unknown>([["user", { uid: "u_maya_app", email: "maya@template.test", emailVerified: true, displayName: null, role: "client" }]]);
+    const c = { get: (k: string) => vars.get(k), set: (k: string, v: unknown) => void vars.set(k, v) } as any;
+    await requireArea("packages")(c, async () => {});
+    await repflow("DELETE", "/server/links/staff/u_maya_app");
+    resetRepflow();
+    // RepFlow is still told who asks, and refuses them itself.
+    expect(await actorOf(c)).toBe("u_maya");
+  });
+
   it("keeps a disconnected staff member out until they get a new invite", async () => {
     await me(SAM);
     expect((await call("DELETE", "/v1/admin/team/u_sam/account", MAYA)).status).toBe(204);
@@ -247,6 +300,13 @@ describe("packages", () => {
     expect(services).toContainEqual({ id: "off_coaching", name: "1:1 Coaching", kind: "appointment" });
   });
 
+  it("says when RepFlow hides a package's price, which keeps it out of Offerings", async () => {
+    const { id } = (await call("POST", "/v1/admin/packages", MAYA, draft)).body;
+    await repflow("PATCH", `/server/packages/${id}`, { show_price: false });
+    const { packages } = (await call("GET", "/v1/admin/packages", ADMIN)).body;
+    expect(packages.find((p: any) => p.id === id).onlineSale).toBe("hidden_price");
+  });
+
   it("refuses a package it can't read", async () => {
     for (const bad of [{ ...draft, price: { amount: 0, currency: "usd" } }, { ...draft, name: " " }, { ...draft, paymentPlan: { installments: 1, amount: 500 } }, { ...draft, serviceIds: ["nope"] }]) {
       expect((await call("POST", "/v1/admin/packages", ADMIN, bad)).status).toBe(400);
@@ -265,7 +325,7 @@ describe("memberships", () => {
     const id = await buy(JORDAN, { offeringId: "pkg_monthly" });
     const held = (await me(JORDAN)).client;
     expect(held.packages.find((p: any) => p.id === id)).toMatchObject({ renews: true, renewsAt: expect.any(String) });
-    expect(held.membership).toMatchObject({ state: "active", name: "Monthly Membership", cardOnFile: true });
+    expect(held.membership).toMatchObject({ state: "active", name: "Monthly Membership", canUpdateCard: true });
     expect(held.membership).not.toHaveProperty("staff_notes");
 
     const stopped = await call("PATCH", `/v1/me/packages/${id}`, JORDAN, { renews: false });
@@ -278,7 +338,7 @@ describe("memberships", () => {
     expect((await call("POST", "/v1/me/payment-portal", JORDAN, {})).status).toBe(400);
     await buy(JORDAN, { offeringId: "pkg_class_pack_10", installments: true });
     const { client } = await me(JORDAN);
-    expect(client.membership).toMatchObject({ detail: expect.stringMatching(/^Payment 1 of 2/), cardOnFile: true });
+    expect(client.membership).toMatchObject({ detail: expect.stringMatching(/^Payment 1 of 2/), canUpdateCard: true });
     expect((await call("POST", "/v1/me/payment-portal", JORDAN, {})).body.url).toContain("/portal");
     expect((await call("POST", "/v1/me/payment-portal", JORDAN, { returnUrl: "https://evil.example/" })).status).toBe(400);
     expect((await call("POST", "/v1/checkout", JORDAN, { offeringId: "pkg_intro_week", installments: true })).status).toBe(409);
@@ -293,6 +353,17 @@ describe("memberships", () => {
     expect(docs.has("users/u_jordan")).toBe(false);
     expect(deleted).toEqual(["u_jordan"]);
     expect((await repflow("POST", "/server/links", { external_user_id: "u_jordan" })).result).toBe("not_found");
+  });
+
+  it("cancels upcoming bookings when their owner deletes the account", async () => {
+    await buy(JORDAN, { offeringId: "pkg_monthly" });
+    const from = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const { sessions } = (await (await app.request(`/v1/schedule?from=${from}&to=${from}`)).json()) as any;
+    const booked = await call("POST", "/v1/bookings", JORDAN, { sessionId: sessions.find((s: any) => s.kind === "class" && s.spotsLeft > 0).id });
+    expect(booked.status).toBe(201);
+    expect((await call("DELETE", "/v1/me", JORDAN)).status).toBe(204);
+    const { upcoming_bookings } = await repflow("GET", "/server/clients/c_jordan");
+    expect(upcoming_bookings.find((b: any) => b.id === booked.body.id).status).toBe("cancelled");
   });
 
   it("erases a client who only signed up", async () => {

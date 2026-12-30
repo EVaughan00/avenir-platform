@@ -96,19 +96,12 @@ struct OfferingsView: View {
             let checkout = try await model.api.checkout(
                 offeringId: offering.id, installments: installments, returnUrl: AppConfiguration.checkoutReturnURL
             )
-            let returned = try await webAuthenticationSession.authenticate(
-                using: checkout.url,
-                callback: .customScheme(AppConfiguration.callbackScheme),
-                preferredBrowserSession: .ephemeral,
-                additionalHeaderFields: [:]
-            )
+            guard let returned = try await webAuthenticationSession.open(checkout.url) else { return }
             let outcome = URLComponents(url: returned, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "checkout" }?.value
             guard outcome == "success" else { return }
             purchase = try await model.waitForPackage(id: checkout.checkoutId) ? .ready : .confirming
         } catch is CancellationError {
-            return
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
         } catch {
             self.error = error.localizedDescription

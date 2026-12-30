@@ -68,9 +68,7 @@ Locally the mock stands in for both RepFlow and the processor: its checkout URL 
 
 ### Connecting to RepFlow
 
-1. `npm run repflow:connect` sends RepFlow a connection request with the scopes the API needs, and prints a code.
-2. A RepFlow admin finds the request by its code and approves it for a location.
-3. The script collects the app's server key and lead key, which RepFlow hands out once, and writes them to `apps/api/.env`.
+`npm run repflow:connect` asks RepFlow for a connection, a RepFlow admin approves it for a location, and the script writes the keys to `apps/api/.env`. See [repflow.md](repflow.md#connecting-a-real-repflow).
 
 ### Blog
 

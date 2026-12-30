@@ -24,7 +24,7 @@ struct AccountView: View {
                             }
                         }
                     }
-                    if me.role == "client", me.client == nil, let message = me.clientLink.message {
+                    if let message = me.clientLink.message {
                         Section { Text(message) }
                     }
                     if let membership = me.client?.membership {
@@ -80,7 +80,7 @@ struct AccountView: View {
                 Button("Delete account", role: .destructive) { run { try await model.deleteAccount() } }
                 Button("Keep account", role: .cancel) {}
             } message: {
-                Text("Any membership stops renewing and you can no longer sign in. This can't be undone.")
+                Text("Your upcoming bookings are cancelled, any membership stops renewing and you can no longer sign in. This can't be undone.")
             }
         }
     }
@@ -119,19 +119,9 @@ struct AccountView: View {
         }
     }
 
-    /// Opens the provider's card page, which returns to the app's callback scheme.
     private func updateCard() async throws {
-        let page = try await model.api.paymentPortal(returnUrl: AppConfiguration.checkoutReturnURL)
-        do {
-            _ = try await webAuthenticationSession.authenticate(
-                using: page,
-                callback: .customScheme(AppConfiguration.callbackScheme),
-                preferredBrowserSession: .ephemeral,
-                additionalHeaderFields: [:]
-            )
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            // Closing the page is a normal way back, with or without a new card.
-        }
+        // Closing the page is a normal way back, with or without a new card.
+        _ = try await webAuthenticationSession.open(model.api.paymentPortal(returnUrl: AppConfiguration.checkoutReturnURL))
         try await model.refreshMe()
     }
 

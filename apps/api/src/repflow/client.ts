@@ -1,7 +1,7 @@
 import { badRequest, notFound, unavailable, upstreamError } from "../lib/errors.js";
 import { addDays, daysBetween } from "../lib/dates.js";
 import type { AdminPackage, Attendee, Booking, Business, Client, Lead, Offering, SentSms, Service, Session } from "../types.js";
-import { RepFlowError, errorMessage, isApiError, toApiError } from "./errors.js";
+import { RepFlowError, errorMessage, isApiError, nullIfNotFound, toApiError } from "./errors.js";
 import { appointmentIds, attendees, classToSession, isBilling, isBuyable, slotToSession, toBooking, toClient, toOffering, type Catalog } from "./map.js";
 import { fromPackageInput, toAdminPackage, type PackageChanges, type PackageInput } from "./packages.js";
 import { decodeSessionId } from "./session-id.js";
@@ -43,10 +43,8 @@ export interface ClientIdentity {
 }
 
 const TIMEOUT_MS = 10_000;
-/** Catalog reads (location, offerings, packages) are reused this long; RepFlow marks them cacheable for 60 s. */
-const CATALOG_TTL_MS = 60_000;
-/** Who an account is linked to, and what a staff member may do, are asked for again after this long. */
-const LINK_TTL_MS = 60_000;
+/** Catalog reads, who an account is linked to, and what a staff member may do are reused this long. */
+const CACHE_MS = 60_000;
 /** `GET /server/sessions` covers at most 7 local dates. */
 const ROSTER_DAYS = 7;
 const SEARCH_LIMIT = 20;
@@ -64,15 +62,13 @@ function segment(id: string): string {
 const actingAs = (staffId: string | undefined): Record<string, string> => (staffId ? { "X-RepFlow-Staff": staffId } : {});
 
 /** What `POST /server/links` gave: who the account is linked to, or why it is not. */
-export type LinkAnswer =
-  | { result: "linked" | "created"; clientId: string | null; staffId: string | null }
-  | { result: "needs_confirmation" | "not_found"; clientId: null; staffId: null };
+export type LinkAnswer = { result: RfLinkAnswer["result"]; clientId: string | null; staffId: string | null };
 
 /** What this API vouches for about an account. Send only an email Firebase has verified. */
 export interface LinkRequest {
   person: RfPersonKind;
-  email?: string | undefined;
-  code?: string | undefined;
+  email?: string;
+  code?: string;
   /** Creates a lead with this name when nobody matches. Clients only. */
   create?: { firstName: string; lastName?: string | undefined } | undefined;
 }
@@ -84,8 +80,7 @@ export interface LinkRequest {
  */
 export class RepFlow {
   private readonly tokens: ClientTokens;
-  private readonly catalogCache = new Map<string, { at: number; value: Promise<unknown> }>();
-  private readonly linkCache = new Map<string, { at: number; value: Promise<unknown> }>();
+  private readonly cache = new Map<string, { at: number; value: Promise<unknown> }>();
   private readonly pendingSessions = new Map<string, Promise<string>>();
   private readonly now: () => number;
 
@@ -137,10 +132,11 @@ export class RepFlow {
     }
   }
 
-  private cached<T>(key: string, load: () => Promise<T>, cache = this.catalogCache, ttl = CATALOG_TTL_MS): Promise<T> {
+  private cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const { cache } = this;
     const hit = cache.get(key);
-    if (hit && this.now() - hit.at < ttl) return hit.value as Promise<T>;
-    for (const [k, entry] of cache) if (this.now() - entry.at >= ttl) cache.delete(k);
+    if (hit && this.now() - hit.at < CACHE_MS) return hit.value as Promise<T>;
+    for (const [k, entry] of cache) if (this.now() - entry.at >= CACHE_MS) cache.delete(k);
     const value = load();
     const entry = { at: this.now(), value };
     cache.set(key, entry);
@@ -220,14 +216,7 @@ export class RepFlow {
   async searchClients(q: string): Promise<Client[]> {
     if (q.trim().length < 2) return [];
     const results = await this.call<RfClientSearchResult[]>("GET", `/server/clients?q=${enc(q.trim())}&limit=${SEARCH_LIMIT}`);
-    const clients = await Promise.all(
-      results.map((r) =>
-        this.client(r.client_id).catch((error: unknown) => {
-          if (isApiError(error, "not_found")) return null;
-          throw error;
-        }),
-      ),
-    );
+    const clients = await Promise.all(results.map((r) => this.client(r.client_id).catch(nullIfNotFound)));
     return clients.filter((c): c is Client => c !== null);
   }
 
@@ -263,13 +252,12 @@ export class RepFlow {
     const answer = await this.call<RfLinkAnswer>("POST", "/server/links", {
       external_user_id: uid,
       person,
-      ...(email ? { email } : {}),
-      ...(code ? { link_code: code } : {}),
+      email,
+      link_code: code,
       ...(create ? { create: true, first_name: create.firstName, last_name: create.lastName ?? null } : {}),
     });
     this.forgetLinks(uid);
-    if (answer.result === "linked" || answer.result === "created") return { result: answer.result, clientId: answer.client_id, staffId: answer.staff_user_id };
-    return { result: answer.result, clientId: null, staffId: null };
+    return { result: answer.result, clientId: answer.client_id, staffId: answer.staff_user_id };
   }
 
   /**
@@ -291,8 +279,8 @@ export class RepFlow {
       }
     };
     if (!stored) return ask();
-    const id = await this.cached(key, ask, this.linkCache, LINK_TTL_MS);
-    if (!id) this.linkCache.delete(key);
+    const id = await this.cached(key, ask);
+    if (!id) this.cache.delete(key);
     return id;
   }
 
@@ -309,7 +297,7 @@ export class RepFlow {
   }
 
   private forgetLinks(uid: string) {
-    for (const key of this.linkCache.keys()) if (key.startsWith(`client:${uid}:`) || key.startsWith(`staff:${uid}:`)) this.linkCache.delete(key);
+    for (const key of this.cache.keys()) if (key.startsWith(`client:${uid}:`) || key.startsWith(`staff:${uid}:`)) this.cache.delete(key);
   }
 
   // --- staff -------------------------------------------------------------------
@@ -319,12 +307,7 @@ export class RepFlow {
 
   /** One staff member with their role's permissions, or null when they left the location. */
   staffMember(id: string): Promise<RfStaffMember | null> {
-    const load = () =>
-      this.call<RfStaffMember>("GET", `/server/staff/${segment(id)}`).catch((error: unknown) => {
-        if (isApiError(error, "not_found")) return null;
-        throw error;
-      });
-    return this.cached(`member:${id}`, load, this.linkCache, LINK_TTL_MS);
+    return this.cached(`member:${id}`, () => this.call<RfStaffMember>("GET", `/server/staff/${segment(id)}`).catch(nullIfNotFound));
   }
 
   // --- packages (server key) -----------------------------------------------------
@@ -348,7 +331,7 @@ export class RepFlow {
   }
 
   private savedPackage(p: RfEditorPackage): AdminPackage {
-    this.catalogCache.delete("packages");
+    this.cache.delete("packages");
     return toAdminPackage(p);
   }
 
@@ -365,16 +348,21 @@ export class RepFlow {
     for (const e of entitlements) if (e.kind === "recurring" && isBilling(e) && !e.plan_cancel_at_period_end) await this.setRenews(clientId, e.id, false);
   }
 
-  /** Erases a client who only ever signed up in the app. RepFlow keeps one with purchases or bookings (false). */
-  async eraseClient(clientId: string): Promise<boolean> {
-    try {
-      await this.send<void>("DELETE", `${this.base}/server/clients/${segment(clientId)}`, { headers: this.keyHeader() });
-      return true;
-    } catch (error) {
-      if (!(error instanceof RepFlowError)) throw error;
-      if (error.code === "CLIENT_HAS_HISTORY") return false;
-      throw toApiError(error, "DELETE /server/clients/{id}");
+  /** Cancels the client's bookings from now on. One RepFlow no longer lets them cancel stays. */
+  async cancelUpcoming(clientId: string): Promise<void> {
+    const { bookings } = await this.clientWithBookings(clientId);
+    for (const b of bookings.filter((b) => b.status === "booked")) {
+      await this.cancelBooking({ clientId }, b.id).catch((error: unknown) => {
+        if (!isApiError(error, "conflict")) throw error;
+      });
     }
+  }
+
+  /** Erases a client who only ever signed up in the app. RepFlow keeps one with purchases or bookings. */
+  async eraseClient(clientId: string): Promise<void> {
+    await this.call<void>("DELETE", `/server/clients/${segment(clientId)}`).catch((error: unknown) => {
+      if (!isApiError(error, "conflict")) throw error;
+    });
   }
 
   // --- client sessions ---------------------------------------------------------

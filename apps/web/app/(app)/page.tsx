@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { staffHome } from "@/components/shell";
 import { Badge, Button, Empty, LinkButton, Loading, Notice, PageHeader, Section } from "@/components/ui";
-import { api, errorText, useQuery } from "@/lib/api";
+import { api, errorText, useAction, useQuery } from "@/lib/api";
 import { dateTile, shortDate, timeRange } from "@/lib/format";
 import { useSession, useTimezone } from "@/lib/session";
 import type { Booking, ClientPackage, Me, Membership } from "@/lib/types";
@@ -28,7 +28,6 @@ export default function HomePage() {
       <PageHeader title={firstName ? `Hi, ${firstName}` : "Welcome"} subtitle="Your upcoming sessions and packages." action={<LinkButton href="/schedule">Book a session</LinkButton>} />
       {checkout === "success" && <Purchased />}
       {checkout === "cancelled" && <Notice tone="info">Checkout cancelled. You haven&apos;t been charged.</Notice>}
-      {me?.clientLink.status === "no_email" && <Notice tone="info">Your account has no email address, so it isn&apos;t linked to a client profile yet. Contact us to finish setting it up.</Notice>}
       <UpcomingBookings />
       {me?.client?.membership && <MembershipCard membership={me.client.membership} />}
       <Packages />
@@ -56,20 +55,16 @@ function Purchased() {
 }
 
 function MembershipCard({ membership: m }: { membership: Membership }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run } = useAction();
 
-  async function openCardPage() {
-    setBusy(true);
-    setError("");
-    try {
-      const { url } = await api<{ url: string }>("/v1/me/payment-portal", { method: "POST", body: { returnUrl: `${window.location.origin}/` } });
-      window.location.assign(url);
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
-  }
+  const openCardPage = () =>
+    run(
+      async () => {
+        const { url } = await api<{ url: string }>("/v1/me/payment-portal", { method: "POST", body: { returnUrl: `${window.location.origin}/` } });
+        window.location.assign(url);
+      },
+      { leaves: true },
+    );
 
   return (
     <Section title="Membership">
@@ -81,7 +76,7 @@ function MembershipCard({ membership: m }: { membership: Membership }) {
           </div>
           {m.detail && <p className="mt-1 text-sm text-muted">{m.detail}</p>}
         </div>
-        {(m.cardOnFile || m.action === "update_card") && (
+        {m.canUpdateCard && (
           <Button variant={m.action === "update_card" ? "primary" : "secondary"} size="sm" onClick={openCardPage} busy={busy}>
             Update card
           </Button>
@@ -133,20 +128,11 @@ function Packages() {
   const { me, updateMe } = useSession();
   const timeZone = useTimezone();
   const packages = me?.client?.packages ?? [];
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const { pending, busy, error, run } = useAction();
 
-  async function setRenews(p: ClientPackage, renews: boolean) {
+  function setRenews(p: ClientPackage, renews: boolean) {
     if (!renews && !confirm(`Cancel ${p.name}? You keep it until ${p.renewsAt ? shortDate(p.renewsAt, timeZone) : "the end of the period you paid for"}.`)) return;
-    setPending(p.id);
-    setError("");
-    try {
-      updateMe(await api<Me>(`/v1/me/packages/${encodeURIComponent(p.id)}`, { method: "PATCH", body: { renews } }));
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setPending(null);
-    }
+    void run(async () => updateMe(await api<Me>(`/v1/me/packages/${encodeURIComponent(p.id)}`, { method: "PATCH", body: { renews } })), { key: p.id });
   }
 
   return (
@@ -161,11 +147,11 @@ function Packages() {
               <div className="font-medium">{p.name}</div>
               <div className="mt-4 text-3xl font-semibold tracking-tight tnum">{p.remainingSessions ?? "∞"}</div>
               <div className="text-sm text-muted">{p.remainingSessions == null ? "Unlimited sessions" : p.remainingSessions === 1 ? "session left" : "sessions left"}</div>
-              {p.expiresAt && <div className="mt-4 border-t border-line pt-3 text-sm text-muted">Expires {shortDate(p.expiresAt, timeZone)}</div>}
+              {p.expiresAt && p.renews === null && <div className="mt-4 border-t border-line pt-3 text-sm text-muted">Expires {shortDate(p.expiresAt, timeZone)}</div>}
               {p.renews !== null && (
                 <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3 text-sm text-muted">
                   <span>{p.renewsAt && `${p.renews ? "Renews" : "Ends"} ${shortDate(p.renewsAt, timeZone)}`}</span>
-                  <Button variant="ghost" size="sm" onClick={() => setRenews(p, !p.renews)} busy={pending === p.id} disabled={pending !== null}>
+                  <Button variant="ghost" size="sm" onClick={() => setRenews(p, !p.renews)} busy={pending === p.id} disabled={busy}>
                     {p.renews ? "Cancel" : "Keep it"}
                   </Button>
                 </div>

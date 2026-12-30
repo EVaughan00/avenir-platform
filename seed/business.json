@@ -28,8 +28,6 @@
       "name": "Maya Chen",
       "email": "maya@template.test",
       "role": "manager",
-      "shown_to_clients": true,
-      "public_title": "Head Coach",
       "availability": [
         { "weekday": 1, "start_time": "10:00", "end_time": "12:00" },
         { "weekday": 1, "start_time": "13:00", "end_time": "14:00" },
@@ -42,8 +40,6 @@
       "name": "Sam Ortiz",
       "email": "sam@template.test",
       "role": "assistant_coach",
-      "shown_to_clients": true,
-      "public_title": "Assistant Coach",
       "availability": [
         { "weekday": 0, "start_time": "12:00", "end_time": "13:00" },
         { "weekday": 0, "start_time": "15:00", "end_time": "16:00" },
