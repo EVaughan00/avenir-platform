@@ -59,10 +59,8 @@ data class Membership(
     val label: String,
     val detail: String? = null,
     val action: String,
-    val cardOnFile: Boolean,
-) {
-    val canUpdateCard: Boolean get() = cardOnFile || action == "update_card"
-}
+    val canUpdateCard: Boolean,
+)
 
 @Serializable
 data class Client(

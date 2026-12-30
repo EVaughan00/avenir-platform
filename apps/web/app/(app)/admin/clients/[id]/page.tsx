@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { InviteButton } from "@/components/invite";
 import { Badge, Button, Empty, Loading, Notice, PageHeader, Section } from "@/components/ui";
-import { api, errorText, useQuery } from "@/lib/api";
+import { api, errorText, useAction, useQuery } from "@/lib/api";
 import { day, fullName, shortDate, timeRange } from "@/lib/format";
 import { useSession, useTimezone } from "@/lib/session";
 import type { Account, Booking, Client } from "@/lib/types";
@@ -80,21 +80,14 @@ export default function ClientDetailPage() {
 }
 
 function AppAccount({ client, account, onChange }: { client: Client; account: Account | null; onChange: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run } = useAction();
 
-  async function disconnect() {
+  function disconnect() {
     if (!confirm(`Disconnect ${account!.email ?? "this account"} from ${fullName(client)}? They lose access to these bookings and packages in the app.`)) return;
-    setBusy(true);
-    setError("");
-    try {
+    void run(async () => {
       await api(`/v1/admin/accounts/${encodeURIComponent(account!.uid)}/client`, { method: "DELETE" });
       await onChange();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (

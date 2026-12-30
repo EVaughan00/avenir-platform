@@ -2,10 +2,10 @@
 
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, signOut as firebaseSignOut, updateProfile, type User } from "firebase/auth";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, errorText } from "@/lib/api";
+import { api, ApiError, errorText } from "@/lib/api";
 import { firebaseConfigured } from "@/lib/env";
 import { firebaseAuth } from "@/lib/firebase";
-import { takeLinkCode } from "@/lib/link-code";
+import { forgetLinkCode, keptLinkCode } from "@/lib/link-code";
 import type { Business, Me } from "@/lib/types";
 
 type SessionState = {
@@ -17,7 +17,7 @@ type SessionState = {
   linkError: string | null;
   /** Creates an email account and sets its display name before the API first sees it. */
   signUp: (name: string, email: string, password: string) => Promise<void>;
-  refreshMe: () => Promise<Me>;
+  refreshMe: () => Promise<void>;
   /** Connects the account to whoever a personal link names. */
   redeemLink: (code: string) => Promise<void>;
   /** Shows the account as a route just returned it. */
@@ -49,12 +49,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus("loading");
     try {
       // A personal link goes first: GET /v1/me would give a new account a client record of its own.
-      const code = takeLinkCode();
-      let problem: string | null = null;
-      if (code) await api("/v1/me/link", { method: "POST", body: { code } }).catch((err: unknown) => (problem = errorText(err)));
-      if (current === seq.current) setLinkError(problem);
+      // Without an answer the code is kept, for Try again.
+      const code = keptLinkCode();
+      let linked: Me | null = null;
+      if (code) {
+        let problem: string | null = null;
+        linked = await api<Me>("/v1/me/link", { method: "POST", body: { code } }).catch((err: unknown) => {
+          if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) throw err;
+          problem = err.message;
+          return null;
+        });
+        forgetLinkCode();
+        if (current === seq.current) setLinkError(problem);
+      }
       // GET /v1/me links the account to a RepFlow client on first call.
-      const [m, b] = await Promise.all([api<Me>("/v1/me"), api<Business>("/v1/business").catch((error: unknown) => ({ error }))]);
+      const [m, b] = await Promise.all([linked ?? api<Me>("/v1/me"), api<Business>("/v1/business").catch((error: unknown) => ({ error }))]);
       if (current !== seq.current) return;
       // Without RepFlow an admin can still write the blog; a client has nothing to do.
       if ("error" in b && m.role !== "admin") throw b.error;
@@ -93,11 +102,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [load],
   );
 
-  const refreshMe = useCallback(async () => {
-    const next = await api<Me>("/v1/me");
-    setMe(next);
-    return next;
-  }, []);
+  const refreshMe = useCallback(async () => setMe(await api<Me>("/v1/me")), []);
 
   const redeemLink = useCallback(async (code: string) => {
     setMe(await api<Me>("/v1/me/link", { method: "POST", body: { code } }));

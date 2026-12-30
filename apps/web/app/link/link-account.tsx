@@ -1,9 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
 import { Button, LinkButton, Loading, Notice } from "@/components/ui";
-import { errorText } from "@/lib/api";
+import { useAction } from "@/lib/api";
 import { brand } from "@/lib/brand";
 import { fullName } from "@/lib/format";
 import { keepLinkCode } from "@/lib/link-code";
@@ -17,31 +16,30 @@ export function LinkAccount() {
   const code = useSearchParams().get("link_code");
   const { status, me, redeemLink, signOut } = useSession();
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run } = useAction();
 
   function signIn() {
     keepLinkCode(code!);
     router.replace("/sign-in");
   }
 
-  async function connect() {
-    setBusy(true);
-    setError("");
-    try {
-      await redeemLink(code!);
-      router.replace("/");
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
-  }
+  const connect = () =>
+    run(
+      async () => {
+        await redeemLink(code!);
+        router.replace("/");
+      },
+      { leaves: true },
+    );
 
-  async function switchAccount() {
-    setBusy(true);
-    await signOut();
-    signIn();
-  }
+  const switchAccount = () =>
+    run(
+      async () => {
+        await signOut();
+        signIn();
+      },
+      { leaves: true },
+    );
 
   if (status === "loading") return <Loading />;
   const connected = me?.client ? fullName(me.client) : null;

@@ -33,13 +33,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }
   if (status !== "ready") return <Loading />;
   const mustVerify = me?.role === "client" && me.clientLink.status === "verify_email";
-  const waiting = me?.role === "client" && (me.clientLink.status === "needs_help" || me.clientLink.status === "unlinked");
+  const linkMessage = mustVerify ? null : me?.clientLink.message;
   return (
     <Shell>
-      {(linkError || waiting) && (
+      {(linkError || linkMessage) && (
         <div className="mb-6 space-y-2">
           <Notice>{linkError}</Notice>
-          {waiting && <Notice tone="info">{me.clientLink.message}</Notice>}
+          {linkMessage && <Notice tone="info">{linkMessage}</Notice>}
         </div>
       )}
       <Suspense fallback={<Loading />}>{mustVerify ? <VerifyEmail email={me.email ?? "your email"} /> : children}</Suspense>

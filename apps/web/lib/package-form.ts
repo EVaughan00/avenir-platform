@@ -20,7 +20,7 @@ export type PackageForm = {
 const text = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 export function toForm(p: AdminPackage | null, currency: string): PackageForm {
-  const decimals = currencyDecimals(p?.price?.currency ?? currency);
+  const decimals = currencyDecimals(currency);
   const amount = (minor: number | undefined) => (minor === undefined ? "" : (minor / 10 ** decimals).toFixed(minor % 10 ** decimals ? decimals : 0));
   return {
     name: p?.name ?? "",

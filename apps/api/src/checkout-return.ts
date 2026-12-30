@@ -12,7 +12,7 @@ function parse(raw: string, param: string): URL {
 }
 
 const isWeb = (url: URL) => url.protocol === "http:" || url.protocol === "https:";
-const trimSlash = (s: string) => s.replace(/\/$/, "");
+export const trimSlash = (s: string) => s.replace(/\/$/, "");
 
 function requireAppScheme(url: URL, param: string): URL {
   if (isWeb(url) || !env().APP_URL_SCHEMES.includes(url.protocol.slice(0, -1).toLowerCase())) {

@@ -1,30 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { Badge, Empty, LinkButton, Loading, Notice, PageHeader } from "@/components/ui";
 import { errorText, useQuery } from "@/lib/api";
+import { MIN_SEARCH, useClientSearch } from "@/lib/client-search";
 import { fullName } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import type { AccountToLink, Client } from "@/lib/types";
-
-/** RepFlow searches clients by at least this many characters and has no route that lists them all. */
-const MIN_SEARCH = 2;
+import type { AccountToLink } from "@/lib/types";
 
 const statusTone = { lead: "accent", trial: "accent", member: "primary", inactive: "neutral" } as const;
 
 export default function ClientsPage() {
-  const [q, setQ] = useState("");
-  const [search, setSearch] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setSearch(q.trim()), 250);
-    return () => clearTimeout(t);
-  }, [q]);
-
+  const { q, setQ, search, searching, data, error, loading } = useClientSearch();
   const canLink = useSession().me?.areas.includes("messages");
   const waiting = useQuery<{ accounts: AccountToLink[] }>(canLink ? "/v1/admin/accounts" : null).data?.accounts.length ?? 0;
-  const searching = search.length >= MIN_SEARCH;
-  const { data, error, loading } = useQuery<{ clients: Client[] }>(searching ? `/v1/admin/clients?q=${encodeURIComponent(search)}` : null);
 
   return (
     <div>

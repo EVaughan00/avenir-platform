@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { html } from "hono/html";
+import { jsonBody, page, required, str } from "./http.js";
 import type { Seed } from "./seed.js";
 
 interface AppConnection {
@@ -18,7 +19,6 @@ interface AppConnection {
 
 const TTL_MS = 7 * 86_400_000;
 const token = () => crypto.randomUUID().replaceAll("-", "");
-const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /**
  * Requests to connect an app (RepFlow `docs/app-connections.md`). A RepFlow admin decides them in RepFlow; here
@@ -29,22 +29,18 @@ export function appConnections(location: Seed["location"]) {
   const app = new Hono();
 
   app.post("/api/public/app-connections", async (c) => {
-    const b = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-    const fields = ["app_name", "business", "contact_name", "contact_email"] as const;
-    const missing = fields.find((f) => !text(b[f]));
-    if (missing) return c.json({ detail: [{ loc: ["body", missing], msg: "Field required", type: "missing" }] }, 422);
-    const [app_name, business, contact_name, contact_email] = fields.map((f) => text(b[f])!) as [string, string, string, string];
+    const b = await jsonBody(c);
     const raw = token().slice(0, 8).toUpperCase();
     const request: AppConnection = {
       id: crypto.randomUUID(),
       code: `${raw.slice(0, 4)}-${raw.slice(4)}`,
       claim_token: `rfc_${token()}`,
-      app_name,
-      business,
-      contact_name,
-      contact_email,
+      app_name: required(b, "app_name"),
+      business: required(b, "business"),
+      contact_name: required(b, "contact_name"),
+      contact_email: required(b, "contact_email"),
       scopes: Array.isArray(b.scopes) ? b.scopes.map(String) : [],
-      landing_url: text(b.landing_url),
+      landing_url: str(b.landing_url),
       status: "pending",
       expires_at: new Date(Date.now() + TTL_MS).toISOString(),
     };
@@ -55,7 +51,7 @@ export function appConnections(location: Seed["location"]) {
 
   /** The state of a request, with the keys the first time it is asked for after approval. */
   app.post("/api/public/app-connections/:id/claim", async (c) => {
-    const b = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const b = await jsonBody(c);
     const request = requests.get(c.req.param("id"));
     if (!request || b.claim_token !== request.claim_token) return c.json({ detail: "Connection request not found" }, 404);
     if (request.status !== "approved") return c.json({ status: request.status, location: null, app_key: null, lead_key: null });
@@ -65,11 +61,10 @@ export function appConnections(location: Seed["location"]) {
   });
 
   app.get("/dev/app-connections", (c) =>
-    c.html(html`<!doctype html>
-      <html lang="en">
-        <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>App connections</title></head>
-        <body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem">
-          <h1>App connections</h1>
+    c.html(
+      page(
+        "App connections",
+        html`<h1>App connections</h1>
           ${requests.size === 0 ? html`<p>No requests.</p>` : ""}
           ${[...requests.values()].map(
             (r) => html`<section style="border-top: 1px solid #ddd; padding: 1rem 0">
@@ -82,9 +77,9 @@ export function appConnections(location: Seed["location"]) {
                   </form>`
                 : html`<p>${r.status}</p>`}
             </section>`,
-          )}
-        </body>
-      </html>`),
+          )}`,
+      ),
+    ),
   );
 
   app.post("/dev/app-connections/:id", async (c) => {

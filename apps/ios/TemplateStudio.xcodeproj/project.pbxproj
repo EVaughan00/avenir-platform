@@ -16,6 +16,7 @@
 		5AFED8740B0442AE81C8ACB8 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6EBB788DC4BAB1E461D7731 /* APIClient.swift */; };
 		64533FF0402B5233E3B89B15 /* Auth.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4CA94D0A571D115EA1ACB5 /* Auth.swift */; };
 		70EE1975238DE789EAEE1A10 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06A35097EB0B83EBA3E70807 /* AppModel.swift */; };
+		75D3FAFB229A4FF8705FC30E /* ProviderPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE8967C604351EDD92867313 /* ProviderPage.swift */; };
 		80E43503D5695BE03D7FFB5E /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C397F4960F272D504366C7 /* Theme.swift */; };
 		9DC8B2C56755C9D003822DCB /* TemplateStudioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 744681E2DD87E533CA4095FE /* TemplateStudioApp.swift */; };
 		B305EDD24496045084243028 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099EE52C7CE258F78425809C /* Models.swift */; };
@@ -37,6 +38,7 @@
 		B17C5AC4F1A29F55249381B0 /* TemplateStudio.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TemplateStudio.entitlements; sourceTree = "<group>"; };
 		C1C397F4960F272D504366C7 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		CB4CA94D0A571D115EA1ACB5 /* Auth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Auth.swift; sourceTree = "<group>"; };
+		CE8967C604351EDD92867313 /* ProviderPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderPage.swift; sourceTree = "<group>"; };
 		DECFA4D07823566A2A8E5BB2 /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
 		E6EBB788DC4BAB1E461D7731 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		F46E799A4D278B9872FAF57F /* Prod.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Prod.xcconfig; sourceTree = "<group>"; };
@@ -73,6 +75,7 @@
 				402CAC008AE8CC32EEC0C7CF /* AppConfiguration.swift */,
 				CB4CA94D0A571D115EA1ACB5 /* Auth.swift */,
 				099EE52C7CE258F78425809C /* Models.swift */,
+				CE8967C604351EDD92867313 /* ProviderPage.swift */,
 				C1C397F4960F272D504366C7 /* Theme.swift */,
 			);
 			path = Core;
@@ -218,6 +221,7 @@
 				64533FF0402B5233E3B89B15 /* Auth.swift in Sources */,
 				B305EDD24496045084243028 /* Models.swift in Sources */,
 				2275C055D718717CF85AF547 /* OfferingsView.swift in Sources */,
+				75D3FAFB229A4FF8705FC30E /* ProviderPage.swift in Sources */,
 				1FC4B3EB2213A72F602E8C64 /* ScheduleView.swift in Sources */,
 				00944E26871D15F3BC95915C /* SignInView.swift in Sources */,
 				9DC8B2C56755C9D003822DCB /* TemplateStudioApp.swift in Sources */,

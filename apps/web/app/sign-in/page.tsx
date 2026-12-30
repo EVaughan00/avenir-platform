@@ -38,7 +38,7 @@ function message(error: unknown): string {
 }
 
 export default function SignInPage() {
-  const { status, error: sessionError, signUp } = useSession();
+  const { status, signUp } = useSession();
   const router = useRouter();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
@@ -48,7 +48,8 @@ export default function SignInPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (status === "ready") router.replace("/");
+    // An account that could not load has Try again and Sign out there.
+    if (status === "ready" || status === "error") router.replace("/");
   }, [status, router]);
 
   async function run(action: () => Promise<unknown>) {
@@ -69,7 +70,7 @@ export default function SignInPage() {
   }
 
   const popup = (provider: GoogleAuthProvider | OAuthProvider) => run(() => signInWithPopup(firebaseAuth(), provider));
-  const working = busy || status === "loading" || status === "ready";
+  const working = busy || status === "loading" || status === "ready" || status === "error";
 
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-12">
@@ -121,7 +122,7 @@ export default function SignInPage() {
                   minLength={6}
                 />
               </Field>
-              <Notice>{error || (status === "error" ? sessionError : "")}</Notice>
+              <Notice>{error}</Notice>
               <Button type="submit" size="lg" className="w-full" busy={working}>
                 {mode === "signup" ? "Create account" : "Sign in"}
               </Button>

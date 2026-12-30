@@ -57,7 +57,7 @@ type Membership = {              // what the client holds, in words RepFlow writ
   label: string
   detail: string | null
   action: "none" | "update_card" | "contact"
-  cardOnFile: boolean            // a card is being charged, so the card page can open
+  canUpdateCard: boolean         // the processor's card page can open
 }
 
 type Client = {
@@ -119,7 +119,7 @@ type Me = {
   client: Client | null
   clientLink: {
     status: "linked" | "no_email" | "verify_email" | "needs_help" | "unlinked" | "none"
-    message: string | null       // what to tell the person when they are not linked
+    message: string | null       // what to tell a client who is not linked; null for staff and admins
   }
 }
 
@@ -141,7 +141,7 @@ type AdminPackage = {
   serviceIds: string[]
   listed: boolean                // clients see it for sale
   active: boolean                // false once archived
-  onlineSale: "ready" | "pending" | "changed" | "error" | "off" | "no_price"
+  onlineSale: "ready" | "pending" | "changed" | "error" | "off" | "no_price" | "hidden_price"
   onlineSaleError: string | null
   updatedAt: string
 }
@@ -191,13 +191,13 @@ An email is verified when the ID token says `email_verified`, which is always tr
 | `verify_email` | The email is not verified | Verify it, then call `GET /v1/me` again |
 | `needs_help` | RepFlow could not tell which client it is, e.g. two share the email | A personal link, or staff choose the client |
 | `unlinked` | Staff removed the link | As above |
-| `none` | Staff or an admin with no client record | None needed |
+| `none` | Someone on the team, or an admin, with no client record | A personal link, if they need one |
 
 A **personal link** is `<web app>/link?link_code=…`. Whoever signs in with it is linked to the person it was made for, whatever their email. It works once and expires after 14 days. The web app sends its code to `POST /v1/me/link`.
 
-The other signed-in routes return `400 bad_request` with `clientLink.message` when the account has no client. While RepFlow cannot answer, an admin gets `client: null`, so the blog still opens.
+The other signed-in routes return `400 bad_request` saying why when the account has no client. While RepFlow cannot answer, an admin gets `client: null`, so the blog still opens.
 
-`DELETE /v1/me` stops any membership from renewing, removes the links and deletes the Firebase account. RepFlow erases a client who only signed up, and keeps one with purchases or bookings.
+`DELETE /v1/me` cancels upcoming bookings, stops any membership from renewing, removes the links and deletes the Firebase account. RepFlow erases a client who only signed up, and keeps one with purchases or bookings.
 
 ## Staff routes
 
@@ -256,7 +256,7 @@ A package lives in RepFlow. Creating or changing one here writes it there, and R
 
 `POST` takes an `Idempotency-Key` header; repeating a key returns the package it created. `PATCH` returns `409 conflict` when the package has changed since `updatedAt`.
 
-`onlineSale` says whether people can pay for it now: `ready`, `pending` or `changed` while the processor catches up, `error` with `onlineSaleError`, `off` when the studio has no processor connected, and `no_price`.
+`onlineSale` says whether people can pay for it now: `ready`, `pending` or `changed` while the processor catches up, `error` with `onlineSaleError`, `off` when the studio has no processor connected, `no_price`, and `hidden_price` when RepFlow hides the price until checkout, which keeps the package out of `GET /v1/offerings`.
 
 ## Blog
 

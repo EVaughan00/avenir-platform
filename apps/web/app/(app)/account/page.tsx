@@ -1,31 +1,27 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { Button, Notice, PageHeader, Section } from "@/components/ui";
-import { api, errorText } from "@/lib/api";
+import { api, useAction } from "@/lib/api";
 import { fullName } from "@/lib/format";
 import { useSession } from "@/lib/session";
 
 export default function AccountPage() {
   const { me, signOut } = useSession();
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run } = useAction();
   if (!me) return null;
 
-  async function deleteAccount() {
-    if (!confirm("Delete your account? Any membership stops renewing and you can no longer sign in. This can't be undone.")) return;
-    setBusy(true);
-    setError("");
-    try {
-      await api("/v1/me", { method: "DELETE" });
-      await signOut();
-      router.replace("/sign-in");
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
+  function deleteAccount() {
+    if (!confirm("Delete your account? Your upcoming bookings are cancelled, any membership stops renewing and you can no longer sign in. This can't be undone.")) return;
+    void run(
+      async () => {
+        await api("/v1/me", { method: "DELETE" });
+        await signOut();
+        router.replace("/sign-in");
+      },
+      { leaves: true },
+    );
   }
 
   const rows = [
@@ -48,7 +44,7 @@ export default function AccountPage() {
         ))}
       </dl>
       <Section title="Delete account">
-        <p className="text-sm text-muted">Any membership stops renewing. The studio keeps its records of past purchases and visits.</p>
+        <p className="text-sm text-muted">Upcoming bookings are cancelled and any membership stops renewing. The studio keeps its records of past purchases and visits.</p>
         <Notice>{error}</Notice>
         <Button variant="secondary" className="text-danger!" onClick={deleteAccount} busy={busy}>
           Delete account

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.templatestudio.LocalApp
+import com.example.templatestudio.core.net.ApiException
 import com.example.templatestudio.core.net.Booking
 import com.example.templatestudio.core.net.ClientPackage
 import com.example.templatestudio.core.net.Me
@@ -41,7 +42,7 @@ import com.example.templatestudio.core.ui.rememberLoad
 import kotlinx.coroutines.delay
 import java.time.OffsetDateTime
 
-private class Account(val me: Me, val bookings: List<Booking>)
+private data class Account(val me: Me, val bookings: List<Booking>)
 
 /** Name, membership, packages, upcoming bookings, sign out and delete account. */
 @Composable
@@ -55,22 +56,24 @@ fun AccountScreen(modifier: Modifier) {
         val now = OffsetDateTime.now()
         Account(me, bookings.filter { it.status == "booked" && OffsetDateTime.parse(it.startsAt).isAfter(now) })
     }
+    fun show(me: Me) { state.value = state.value?.copy(me = me) }
     val actions = rememberActionRunner()
     val snackbar = LocalSnackbar.current
     var canceling by remember { mutableStateOf<ClientPackage?>(null) }
     var confirmsDelete by remember { mutableStateOf(false) }
 
-    // After a paid checkout, loads again until RepFlow has granted the package.
+    // After a paid checkout, asks for the account until RepFlow has granted the package.
     LaunchedEffect(Unit) {
         val id = app.awaitedPackage ?: return@LaunchedEffect
         app.awaitedPackage = null
         repeat(10) {
             delay(2_000)
-            if (state.value?.me?.client?.packages.orEmpty().any { it.id == id }) {
+            val me = try { app.api.me() } catch (_: ApiException) { return@repeat }
+            show(me)
+            if (me.client?.packages.orEmpty().any { it.id == id }) {
                 snackbar.showSnackbar("Thanks for your purchase. Your package is ready to use.")
                 return@LaunchedEffect
             }
-            state.reload()
         }
         snackbar.showSnackbar("Thanks for your purchase. It shows here once the payment is confirmed.")
     }
@@ -89,7 +92,7 @@ fun AccountScreen(modifier: Modifier) {
                                 onResend = { actions.run("resend") { app.auth.sendVerificationEmail(); snackbar.showSnackbar("Verification email sent.") } },
                                 onVerified = { actions.run("verified") { app.auth.refreshVerification(); state.reload() } },
                             )
-                        } else if (account.me.role == "client") link.message?.let { message ->
+                        } else link.message?.let { message ->
                             item { Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp)) }
                         }
                         return@LazyColumn
@@ -103,7 +106,7 @@ fun AccountScreen(modifier: Modifier) {
                     }
                     section("Packages", client.packages, empty = "No packages yet. Buy one under Offerings.") {
                         PackageCard(it, busy = actions.running != null) { renews ->
-                            if (renews) actions.run(it.id) { app.api.setRenews(it.id, true); state.reload() } else canceling = it
+                            if (renews) actions.run(it.id) { show(app.api.setRenews(it.id, true)) } else canceling = it
                         }
                     }
                     section("Upcoming bookings", account.bookings, empty = "Nothing booked. Find a class under Schedule.") { booking ->
@@ -127,12 +130,12 @@ fun AccountScreen(modifier: Modifier) {
             title = "Cancel ${pkg.name}?",
             text = "You keep it until ${pkg.renewsAt?.let(Format::date) ?: "the end of the period you paid for"}.",
             confirm = "Cancel membership", dismiss = "Keep it", onDismiss = { canceling = null },
-        ) { actions.run(pkg.id) { app.api.setRenews(pkg.id, false); state.reload() } }
+        ) { actions.run(pkg.id) { show(app.api.setRenews(pkg.id, false)) } }
     }
     if (confirmsDelete) {
         Confirm(
             title = "Delete your account?",
-            text = "Any membership stops renewing and you can no longer sign in. This can't be undone.",
+            text = "Your upcoming bookings are cancelled, any membership stops renewing and you can no longer sign in. This can't be undone.",
             confirm = "Delete account", dismiss = "Keep account", onDismiss = { confirmsDelete = false },
         ) { actions.run("delete") { app.api.deleteAccount(); app.auth.signOut() } }
     }

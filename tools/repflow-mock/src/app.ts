@@ -2,36 +2,13 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { html } from "hono/html";
 import { loadSeed, type Seed } from "./seed.js";
 import { appConnections } from "./app-connections.js";
+import { jsonBody, page, required, str, ValidationError } from "./http.js";
 import { normalizePhone, RepFlowError, Store, type Client, type PackageInput } from "./store.js";
 import { daysBetween, iso, isDate } from "./time.js";
-
-/** FastAPI's request-validation failure: 422 `{ detail: [{ loc, msg, type }] }`, with no `error` envelope. */
-class ValidationError extends Error {
-  constructor(
-    readonly loc: string[],
-    msg: string,
-  ) {
-    super(msg);
-  }
-}
 
 const LEAD_FIELDS = new Set(["first_name", "last_name", "email", "phone", "source", "fields", "submitted_at"]);
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const URL_PATTERN = /^https?:\/\//;
-
-const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-
-async function jsonBody(c: Context): Promise<Record<string, unknown>> {
-  const data = await c.req.json().catch(() => null);
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw new ValidationError(["body"], "Input should be a valid dictionary");
-  return data as Record<string, unknown>;
-}
-
-function required(b: Record<string, unknown>, field: string): string {
-  const v = str(b[field]);
-  if (!v) throw new ValidationError(["body", field], "Field required");
-  return v;
-}
 
 function dateQuery(c: Context, name: string): string {
   const v = c.req.query(name);
@@ -63,12 +40,9 @@ const PACKAGE_FIELDS: Record<string, (v: unknown) => boolean> = {
     const { installments: n, amount_cents: amount } = (v ?? {}) as Record<string, unknown>;
     return Number.isInteger(n) && (n as number) >= 2 && (n as number) <= 24 && Number.isInteger(amount) && (amount as number) >= 1;
   },
-  audience: (v) => v === "individual" || v === "group",
   listed: (v) => typeof v === "boolean",
   show_price: (v) => typeof v === "boolean",
   active: (v) => typeof v === "boolean",
-  external_reference: (v) => v === null || typeof v === "string",
-  category_id: (v) => v === null || typeof v === "string",
 };
 
 function packageInput(b: Record<string, unknown>): PackageInput {
@@ -204,7 +178,7 @@ export function createApp(seed: Seed = loadSeed()) {
     const { id } = store.checkout(c.get("client").client_id, packageId, { success_url: urls[0]!, cancel_url: urls[1]!, pay_in_installments: installments });
     const pkg = store.package(packageId);
     const amount = installments ? pkg.payment_plan!.amount_cents : pkg.price_cents;
-    return c.json({ checkout_id: id, url: `${new URL(c.req.url).origin}/checkout/${id}`, amount_cents: amount, incentive_id: null });
+    return c.json({ checkout_id: id, url: `${new URL(c.req.url).origin}/checkout/${id}`, amount_cents: amount });
   });
 
   api.post("/me/payment-portal", me, async (c) => {
@@ -366,19 +340,18 @@ export function createApp(seed: Seed = loadSeed()) {
     const plan = checkout.pay_in_installments ? pkg.payment_plan : null;
     const terms = plan ? `, the first of ${plan.installments} monthly payments` : pkg.kind === "recurring" ? ` every ${pkg.recurring_interval}` : "";
     const price = `${((plan?.amount_cents ?? pkg.price_cents ?? 0) / 100).toFixed(2)} ${pkg.currency.toUpperCase()}`;
-    return c.html(html`<!doctype html>
-      <html lang="en">
-        <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Test checkout</title></head>
-        <body style="font-family: system-ui, sans-serif; max-width: 28rem; margin: 3rem auto; padding: 0 1rem">
-          <p>${store.location.name} · test payment</p>
+    return c.html(
+      page(
+        "Test checkout",
+        html`<p>${store.location.name} · test payment</p>
           <h1>${pkg.name}</h1>
           <p>${price}${terms}</p>
           ${checkout.paid
             ? html`<p>Already paid.</p><a href="${withSession(checkout.success_url, checkout.id)}">Continue</a>`
             : html`<form method="post"><button type="submit">Pay ${price}</button></form>
-                <p><a href="${withSession(checkout.cancel_url, checkout.id)}">Cancel</a></p>`}
-        </body>
-      </html>`);
+                <p><a href="${withSession(checkout.cancel_url, checkout.id)}">Cancel</a></p>`}`,
+      ),
+    );
   });
 
   /** Pay: grants the package as RepFlow does when the processor reports the payment. */
@@ -391,16 +364,15 @@ export function createApp(seed: Seed = loadSeed()) {
 
   app.get("/portal", (c) => {
     const back = c.req.query("return_url") ?? "/";
-    return c.html(html`<!doctype html>
-      <html lang="en">
-        <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Test billing page</title></head>
-        <body style="font-family: system-ui, sans-serif; max-width: 28rem; margin: 3rem auto; padding: 0 1rem">
-          <p>${store.location.name} · test billing page</p>
+    return c.html(
+      page(
+        "Test billing page",
+        html`<p>${store.location.name} · test billing page</p>
           <h1>Change your card</h1>
           <p>The payment processor's page opens here for a real studio.</p>
-          ${URL_PATTERN.test(back) ? html`<a href="${back}">Return</a>` : ""}
-        </body>
-      </html>`);
+          ${URL_PATTERN.test(back) ? html`<a href="${back}">Return</a>` : ""}`,
+      ),
+    );
   });
 
   app.route("/", appConnections(store.location));

@@ -1,7 +1,7 @@
 import { env } from "../config/env.js";
 import { RepFlow } from "./client.js";
 
-export { RepFlow, type ClientIdentity } from "./client.js";
+export { RepFlow, type ClientIdentity, type LinkAnswer } from "./client.js";
 
 let instance: RepFlow | undefined;
 

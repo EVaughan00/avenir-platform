@@ -86,9 +86,7 @@ struct Membership: Decodable {
     let label: String
     let detail: String?
     let action: String
-    let cardOnFile: Bool
-
-    var canUpdateCard: Bool { cardOnFile || action == "update_card" }
+    let canUpdateCard: Bool
 }
 
 struct Client: Decodable {

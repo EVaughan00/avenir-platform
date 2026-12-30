@@ -135,7 +135,7 @@ describe("error mapping", () => {
     for (const [status, code] of [[404, "LOCATION_NOT_FOUND"], [401, "INVALID_API_KEY"], [403, "SERVER_KEY_REQUIRED"], [403, "ORIGIN_NOT_ALLOWED"], [403, "SCOPE_REQUIRED"]] as const) {
       expect(map(status, code)).toMatchObject({ status: 503, code: "unavailable" });
     }
-    expect(map(429, "RATE_LIMITED")).toMatchObject({ status: 502, code: "upstream_error" });
+    expect(map(429, "RATE_LIMITED")).toMatchObject({ status: 503, code: "unavailable" });
     expect(map(500, null)).toMatchObject({ status: 502, code: "upstream_error" });
   });
 

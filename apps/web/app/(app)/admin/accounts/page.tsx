@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Empty, Loading, Notice, PageHeader } from "@/components/ui";
-import { api, errorText, useQuery } from "@/lib/api";
+import { api, errorText, useAction, useQuery } from "@/lib/api";
+import { MIN_SEARCH, useClientSearch } from "@/lib/client-search";
 import { fullName } from "@/lib/format";
 import type { AccountToLink, Client } from "@/lib/types";
 
@@ -55,35 +56,24 @@ export default function AccountsPage() {
 }
 
 function ClientPicker({ account, onLinked }: { account: AccountToLink; onLinked: () => Promise<void> }) {
-  const [q, setQ] = useState(account.email ?? account.displayName ?? "");
-  const [search, setSearch] = useState(q.trim());
-  const [pending, setPending] = useState<string | null>(null);
-  const [failure, setFailure] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setSearch(q.trim()), 250);
-    return () => clearTimeout(t);
-  }, [q]);
-  const { data, error, loading } = useQuery<{ clients: Client[] }>(search.length >= 2 ? `/v1/admin/clients?q=${encodeURIComponent(search)}` : null);
+  const { q, setQ, search, searching, data, error, loading } = useClientSearch(account.email ?? account.displayName ?? "");
+  const { pending, busy, error: failure, run } = useAction();
 
-  async function choose(client: Client) {
-    setPending(client.id);
-    setFailure("");
-    try {
-      await api(`/v1/admin/accounts/${encodeURIComponent(account.uid)}/client`, { method: "POST", body: { clientId: client.id } });
-      await onLinked();
-    } catch (err) {
-      setFailure(errorText(err));
-    } finally {
-      setPending(null);
-    }
-  }
+  const choose = (client: Client) =>
+    run(
+      async () => {
+        await api(`/v1/admin/accounts/${encodeURIComponent(account.uid)}/client`, { method: "POST", body: { clientId: client.id } });
+        await onLinked();
+      },
+      { key: client.id },
+    );
 
   return (
     <div className="mt-4 space-y-3 border-t border-line pt-4">
       <input className="field max-w-md" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, email or phone" aria-label="Search clients" />
       <Notice>{failure || (error ? errorText(error) : "")}</Notice>
-      {search.length < 2 ? (
-        <p className="text-sm text-muted">Type at least 2 characters.</p>
+      {!searching ? (
+        <p className="text-sm text-muted">Type at least {MIN_SEARCH} characters.</p>
       ) : loading && !data ? (
         <Loading />
       ) : !data?.clients.length ? (
@@ -100,7 +90,7 @@ function ClientPicker({ account, onLinked }: { account: AccountToLink; onLinked:
                   {[c.email, c.phone, c.packages.map((p) => p.name).join(", ") || "No packages"].filter(Boolean).join(" · ")}
                 </span>
               </span>
-              <Button size="sm" onClick={() => choose(c)} busy={pending === c.id} disabled={pending !== null}>
+              <Button size="sm" onClick={() => choose(c)} busy={pending === c.id} disabled={busy}>
                 Connect
               </Button>
             </li>

@@ -88,13 +88,12 @@ async function post(url, path, body) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-const manualSteps = (url) => `${url} does not take connection requests. Connect the app by hand:
+/** What a refusal says, as FastAPI writes it. */
+const reasonOf = ({ detail }) => (Array.isArray(detail) ? detail.map((d) => `${d.loc?.slice(1).join(".")}: ${d.msg}`).join("\n") : (detail ?? ""));
 
-  1. In the RepFlow dashboard, open the location's connected apps and add one with these scopes:
-     ${SCOPES.join(", ")}
-     Set its landing page to <your web app>/link.
-  2. Create a server key for it (rfk_...), and ask a RepFlow admin for a lead webhook key (rfl_...).
-  3. Set REPFLOW_URL, REPFLOW_LOCATION, REPFLOW_APP_KEY and REPFLOW_LEAD_KEY in apps/api/.env.`;
+const manualSteps = (url) => `${url} does not take connection requests. Connect the app by hand:
+"Connecting a real RepFlow" in docs/repflow.md has the steps. Its scopes are:
+${SCOPES.join(", ")}`;
 
 async function sendRequest(url) {
   const { name } = JSON.parse(readFileSync(paths.brand, "utf8"));
@@ -111,10 +110,7 @@ async function sendRequest(url) {
   if (status === 0) fail(`Could not reach ${url}.`);
   if (status === 404 || status === 405) fail(manualSteps(url));
   if (status === 429) fail("Too many requests. Try again in a few minutes.");
-  if (status !== 201) {
-    const details = Array.isArray(data.detail) ? data.detail.map((d) => `${d.loc?.slice(1).join(".")}: ${d.msg}`).join("\n") : data.detail;
-    fail(`RepFlow refused the request (${status}).${details ? `\n${details}` : ""}`);
-  }
+  if (status !== 201) fail(`RepFlow refused the request (${status}).\n${reasonOf(data)}`);
   const request = { url, id: data.id, code: data.code, claimToken: data.claim_token };
   writeFileSync(paths.request, `${JSON.stringify(request, null, 2)}\n`, { mode: 0o600 });
   if (!landing_url) console.log("Without an https --web-url, personal links have no page to open. Add it to the app in RepFlow once the web app is deployed.");
@@ -123,12 +119,19 @@ async function sendRequest(url) {
 
 function saveEnv(entries) {
   if (!existsSync(paths.env)) copyFileSync(paths.envExample, paths.env);
-  let env = readFileSync(paths.env, "utf8");
+  let lines = readFileSync(paths.env, "utf8").trimEnd().split("\n");
   for (const [key, value] of Object.entries(entries)) {
-    const line = new RegExp(`^#?[ \\t]*${key}=.*$`, "m");
-    env = line.test(env) ? env.replace(line, () => `${key}=${value}`) : `${env.trimEnd()}\n${key}=${value}\n`;
+    const sets = (line) => new RegExp(`^\\s*${key}\\s*=`).test(line);
+    const setAt = lines.findIndex(sets);
+    const at = setAt === -1 ? lines.findIndex((line) => sets(line.replace(/^#/, ""))) : setAt;
+    if (at === -1) lines.push(`${key}=${value}`);
+    else {
+      lines[at] = `${key}=${value}`;
+      // Of repeated lines the last would win, so one is kept.
+      lines = lines.filter((line, i) => i === at || !sets(line));
+    }
   }
-  writeFileSync(paths.env, env);
+  writeFileSync(paths.env, `${lines.join("\n")}\n`);
   chmodSync(paths.env, 0o600);
 }
 
@@ -140,9 +143,13 @@ console.log(`\nConnection code: ${request.code}\nGive it to a RepFlow admin, who
 if (request.url === LOCAL_URL) console.log(`With the mock, approve it at ${LOCAL_URL}/dev/app-connections.`);
 if (!values["no-wait"]) console.log("Waiting for approval. You can stop this and run it again later.");
 
+let trouble = "";
 for (;;) {
   const { status, data } = await post(request.url, `/api/public/app-connections/${request.id}/claim`, { claim_token: request.claimToken });
-  // Anything but an answer or an unknown request is worth another try.
+  if (status >= 400 && status < 500 && status !== 404 && status !== 429) fail(`\nRepFlow refused (${status}): ${reasonOf(data)}\nPass --new to send a new request.`);
+  const now = status === 200 || status === 404 ? "" : status === 0 ? `Can't reach ${request.url}.` : `RepFlow answered ${status}.`;
+  if (now && now !== trouble) console.log(values["no-wait"] ? now : `${now} Still trying.`);
+  trouble = now;
   const state = status === 200 ? data.status : status === 404 ? "unknown" : "pending";
   if (state === "approved") {
     saveEnv({ REPFLOW_URL: request.url, REPFLOW_LOCATION: data.location.slug ?? data.location.id, REPFLOW_APP_KEY: data.app_key, REPFLOW_LEAD_KEY: data.lead_key });
@@ -156,13 +163,13 @@ For a deployed API, set the same four REPFLOW_ variables on its host.`);
     const reasons = {
       declined: "A RepFlow admin declined the request.",
       expired: "The request expired.",
-      claimed: "The keys were already collected. If they are lost, create new ones on the app in the RepFlow dashboard.",
+      claimed: "The keys were already collected. If they are lost, ask a RepFlow admin for new ones.",
       unknown: "RepFlow does not know this request.",
     };
     fail(`\n${reasons[state] ?? `The request is ${state}.`} Run the command again to send a new one.`);
   }
   if (values["no-wait"]) {
-    console.log("Not approved yet.");
+    if (!trouble) console.log("Not approved yet.");
     break;
   }
   await new Promise((done) => setTimeout(done, POLL_MS));

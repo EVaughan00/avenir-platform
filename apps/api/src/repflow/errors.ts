@@ -65,6 +65,7 @@ export function toApiError(error: RepFlowError, what: string): ApiError {
     return conflict(`You need a package that covers this session. ${names.length ? `Buy one of: ${names.join(", ")}.` : "Ask the studio which one."}`);
   }
   if (code === "PAYMENTS_NOT_CONFIGURED") return conflict("Online payments aren't set up for this studio yet.");
+  if (code === "RATE_LIMITED") return unavailable("Too many tries. Wait 15 minutes and try again.");
   if (code === "STAFF_NOT_ALLOWED") return forbidden("Your role in RepFlow doesn't allow this.");
   if (code && !MISCONFIGURED.has(code) && code.endsWith("_NOT_FOUND")) return notFound(message);
   if (code === "INVALID_INPUT" || (!code && (status === 400 || status === 422))) return badRequest(message);
@@ -74,3 +75,9 @@ export function toApiError(error: RepFlowError, what: string): ApiError {
 }
 
 export const isApiError = (e: unknown, code: string): e is ApiError => e instanceof ApiError && e.code === code;
+
+/** For `catch`: null when RepFlow has no such thing. */
+export function nullIfNotFound(error: unknown): null {
+  if (isApiError(error, "not_found")) return null;
+  throw error;
+}

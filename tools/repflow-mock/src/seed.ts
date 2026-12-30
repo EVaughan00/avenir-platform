@@ -25,8 +25,6 @@ export interface SeedStaff {
   /** A role id. */
   role: string;
   status?: "active" | "inactive";
-  shown_to_clients?: boolean;
-  public_title?: string | null;
   availability: { weekday: number; start_time: string; end_time: string }[];
 }
 

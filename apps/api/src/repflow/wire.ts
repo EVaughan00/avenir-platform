@@ -55,26 +55,6 @@ export interface RfEditorPackage extends RfPackage {
   updated_at: string;
 }
 
-/** What `POST /server/packages` and `PATCH /server/packages/{id}` accept, of the fields the template uses. */
-export type RfPackageInput = Partial<
-  Pick<
-    RfEditorPackage,
-    | "name"
-    | "description"
-    | "kind"
-    | "session_credits"
-    | "validity_days"
-    | "recurring_interval"
-    | "grants_all"
-    | "grants_offering_ids"
-    | "price_cents"
-    | "currency"
-    | "payment_plan"
-    | "listed"
-    | "active"
-  >
->;
-
 export type RfPersonKind = "client" | "staff";
 
 /** `POST /server/links`. */

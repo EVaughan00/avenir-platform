@@ -51,14 +51,19 @@ export function offeringKind(p: RfPackage, appointmentOfferingIds: ReadonlySet<s
   return "class_pack";
 }
 
+/** How often a package charges, and its payment plan. */
+export const billingTerms = (p: RfPackage) => ({
+  interval: p.kind === "recurring" ? (p.recurring_interval ?? "month") : null,
+  paymentPlan: p.payment_plan ? { installments: p.payment_plan.installments, amount: { amount: p.payment_plan.amount_cents, currency: p.currency ?? "usd" } } : null,
+});
+
 export const toOffering = (p: RfPackage & { price_cents: number }, appointmentOfferingIds: ReadonlySet<string>): Offering => ({
   id: p.id,
   name: p.name,
   kind: offeringKind(p, appointmentOfferingIds),
   description: p.description || null,
   price: { amount: p.price_cents, currency: p.currency ?? "usd" },
-  interval: p.kind === "recurring" ? (p.recurring_interval ?? "month") : null,
-  paymentPlan: p.payment_plan ? { installments: p.payment_plan.installments, amount: { amount: p.payment_plan.amount_cents, currency: p.currency ?? "usd" } } : null,
+  ...billingTerms(p),
   sessions: p.session_credits,
   durationDays: p.validity_days,
 });
@@ -172,7 +177,7 @@ export const isBilling = (e: RfEntitlement) => e.plan_status === "active" || e.p
 /** RepFlow's own words for what the client holds, without its notes for staff. */
 function toMembership({ membership: m, entitlements }: RfClientDetail): Membership | null {
   if (!m || m.state === "none") return null;
-  return { state: m.state, name: m.plan, label: m.label, detail: m.detail, action: m.action, cardOnFile: entitlements.some(isBilling) };
+  return { state: m.state, name: m.plan, label: m.label, detail: m.detail, action: m.action, canUpdateCard: m.action === "update_card" || entitlements.some(isBilling) };
 }
 
 const SEATED = new Set(["booked", "checked_in", "no_show"]);
