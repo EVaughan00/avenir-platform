@@ -8,7 +8,7 @@ import { useRepflowMock } from "./mock-repflow.js";
 
 const config = { url: "http://repflow.test", location: "template-studio", appKey: "rfk_test_key", leadKey: "rfl_test_key" };
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-const jordan = { clientId: "c_jordan", email: "client@template.test" };
+const jordan = { clientId: "c_jordan" };
 
 describe("session ids", () => {
   it("round-trips classes and appointment slots", () => {
@@ -121,16 +121,18 @@ describe("error mapping", () => {
     const e = map(402, "ENTITLEMENT_REQUIRED", {
       purchasable_packages: [pkg("Intro Week", "one_time", 2900), pkg("Monthly", "recurring", 9900), pkg("Gift", "one_time", null), pkg("10 Class Pack", "one_time", 19900)],
     });
-    expect(e).toMatchObject({ status: 409, code: "conflict", message: "You need a package that covers this session. Buy one of: Intro Week, 10 Class Pack." });
-    expect(map(402, "ENTITLEMENT_REQUIRED", { purchasable_packages: [pkg("Monthly", "recurring", 9900)] }).message).not.toContain("Monthly");
+    expect(e).toMatchObject({ status: 409, code: "conflict", message: "You need a package that covers this session. Buy one of: Intro Week, Monthly, 10 Class Pack." });
+    expect(map(402, "ENTITLEMENT_REQUIRED", { purchasable_packages: [pkg("Gift", "one_time", null)] }).message).not.toContain("Gift");
   });
 
   it("maps the rest", () => {
     expect(map(404, "SESSION_NOT_FOUND")).toMatchObject({ status: 404, code: "not_found" });
     expect(map(404, "PACKAGE_NOT_FOUND")).toMatchObject({ status: 404, code: "not_found" });
     expect(map(409, "PAYMENTS_NOT_CONFIGURED")).toMatchObject({ status: 409, code: "conflict", message: expect.stringMatching(/payments/i) });
+    expect(map(403, "STAFF_NOT_ALLOWED")).toMatchObject({ status: 403, code: "forbidden" });
+    expect(map(409, "PACKAGE_CHANGED")).toMatchObject({ status: 409, code: "conflict" });
     expect(map(422, "INVALID_INPUT")).toMatchObject({ status: 400, code: "bad_request" });
-    for (const [status, code] of [[404, "LOCATION_NOT_FOUND"], [401, "INVALID_API_KEY"], [403, "SERVER_KEY_REQUIRED"], [403, "ORIGIN_NOT_ALLOWED"]] as const) {
+    for (const [status, code] of [[404, "LOCATION_NOT_FOUND"], [401, "INVALID_API_KEY"], [403, "SERVER_KEY_REQUIRED"], [403, "ORIGIN_NOT_ALLOWED"], [403, "SCOPE_REQUIRED"]] as const) {
       expect(map(status, code)).toMatchObject({ status: 503, code: "unavailable" });
     }
     expect(map(429, "RATE_LIMITED")).toMatchObject({ status: 502, code: "upstream_error" });
@@ -156,7 +158,7 @@ describe("client tokens", () => {
       if (url.endsWith("/auth/server-session")) {
         const token = `tok_${++state.sessions}`;
         state.valid.add(token);
-        return Response.json({ access_token: token, expires_at: new Date(now + state.expiresIn).toISOString(), refresh_token: "rfr_x", client: { client_id: "c_jordan", email: jordan.email }, client_created: false });
+        return Response.json({ access_token: token, expires_at: new Date(now + state.expiresIn).toISOString(), refresh_token: "rfr_x", client: { client_id: "c_jordan", email: "client@template.test" }, client_created: false });
       }
       const auth = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "";
       if (state.rejectAll || !state.valid.has(auth)) return Response.json({ detail: "Sign in again", error: { code: "UNAUTHENTICATED", message: "Sign in again" } }, { status: 401 });
@@ -194,8 +196,8 @@ describe("client tokens", () => {
   it("refuses a session that resolves to another client, without caching its token", async () => {
     const state = fakeRepflow();
     const client = rf();
-    await expect(client.cancelBooking({ clientId: "c_someone_else", email: jordan.email }, "b")).rejects.toMatchObject({ code: "conflict" });
-    await expect(client.cancelBooking({ clientId: "c_someone_else", email: jordan.email }, "b")).rejects.toMatchObject({ code: "conflict" });
+    await expect(client.cancelBooking({ clientId: "c_someone_else" }, "b")).rejects.toMatchObject({ code: "upstream_error" });
+    await expect(client.cancelBooking({ clientId: "c_someone_else" }, "b")).rejects.toMatchObject({ code: "upstream_error" });
     expect(state.sessions).toBe(2);
   });
 
@@ -211,13 +213,6 @@ describe("client tokens", () => {
     state.rejectAll = true;
     await expect(rf().cancelBooking(jordan, "b1")).rejects.toMatchObject({ status: 502, code: "upstream_error" });
     expect(state.sessions).toBe(2);
-  });
-
-  it("reports a sign-up without a name and a shared email instead of failing", async () => {
-    for (const code of ["SIGNUP_REQUIRED", "ACCOUNT_AMBIGUOUS"]) {
-      vi.stubGlobal("fetch", async () => Response.json({ detail: "no", error: { code, message: "no" } }, { status: code === "SIGNUP_REQUIRED" ? 400 : 409 }));
-      await expect(rf().startSession("sam@example.com")).resolves.toEqual({ refused: code === "SIGNUP_REQUIRED" ? "signup_required" : "ambiguous" });
-    }
   });
 
   it("refuses ids that URL parsing would resolve to another route", async () => {
@@ -244,14 +239,17 @@ describe("RepFlow client against the mock", () => {
   afterEach(() => vi.unstubAllGlobals());
   const rf = () => new RepFlow(config);
 
-  it("sells only one-time packages with a price, as offerings", async () => {
+  it("sells packages with a price, as offerings", async () => {
     const offerings = await rf().offerings();
     expect(offerings.map((o) => [o.id, o.kind])).toEqual([
       ["pkg_intro_week", "intro"],
       ["pkg_class_pack_10", "class_pack"],
       ["pkg_unlimited_30", "membership"],
       ["pkg_coaching_1", "appointment"],
+      ["pkg_monthly", "membership"],
     ]);
+    expect(offerings[4]).toMatchObject({ price: { amount: 13900 }, interval: "month", paymentPlan: null });
+    expect(offerings[1]).toMatchObject({ interval: null, paymentPlan: { installments: 2, amount: { amount: 10500, currency: "usd" } } });
     expect(offerings[1]).toMatchObject({ price: { amount: 19900, currency: "usd" }, sessions: 10, durationDays: 90, description: "Ten classes to use within 90 days." });
   });
 

@@ -3,7 +3,7 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { env } from "./config/env.js";
 import { ApiError } from "./lib/errors.js";
-import { requireAdmin, requireUser } from "./middleware/auth.js";
+import { requireUser } from "./middleware/auth.js";
 import { adminRoutes } from "./routes/admin.js";
 import { devRoutes } from "./routes/dev.js";
 import { meRoutes } from "./routes/me.js";
@@ -19,7 +19,7 @@ export function createApp() {
     "/v1/*",
     cors({
       origin: (origin) => (origins.has(origin) ? origin : null),
-      allowHeaders: ["Authorization", "Content-Type"],
+      allowHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
       allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       maxAge: 600,
     }),
@@ -36,7 +36,7 @@ export function createApp() {
   if (local) app.route("/v1", devRoutes);
 
   app.route("/v1", meRoutes);
-  app.use("/v1/admin/*", requireUser, requireAdmin);
+  app.use("/v1/admin/*", requireUser);
   app.route("/v1/admin", adminRoutes);
 
   return app;

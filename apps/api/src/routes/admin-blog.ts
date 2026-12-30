@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { parseBody } from "../lib/validate.js";
-import type { AppEnv } from "../middleware/auth.js";
+import { requireArea, type AppEnv } from "../middleware/auth.js";
 import { adminPost, adminPosts, createPost, deletePost, PostChanges, PostInput, PostVersion, setPostStatus, updatePost } from "../posts.js";
 
-/** Blog authoring, mounted at `/v1/admin/blog` behind the admin guard. */
+/** Blog authoring, mounted at `/v1/admin/blog`. */
 export const adminBlogRoutes = new Hono<AppEnv>()
+  .use(requireArea("blog"))
   .get("/", async (c) => c.json({ posts: await adminPosts() }))
   .post("/", async (c) => c.json(await createPost(await parseBody(c, PostInput)), 201))
   .get("/:id", async (c) => c.json(await adminPost(c.req.param("id"))))

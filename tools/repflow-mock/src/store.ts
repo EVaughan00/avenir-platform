@@ -1,10 +1,15 @@
-import type { Seed, SeedOffering, SeedPackage } from "./seed.js";
+import type { Seed, SeedOffering, SeedPackage, SeedStaff } from "./seed.js";
 import { addDays, dateIn, iso, isoWeekday, localToUtc } from "./time.js";
 
 /** Days before and after today that class sessions are materialized for. */
 const PAST_DAYS = 7;
 const FUTURE_DAYS = 45;
 const ACCESS_TOKEN_SECONDS = 3600;
+const LINK_CODE_MS = 14 * 86_400_000;
+/** Tries at linking a user who has no link yet. */
+const LINK_ATTEMPTS = 10;
+const LINK_WINDOW_MS = 15 * 60_000;
+const INTERVAL_DAYS: Record<string, number> = { week: 7, month: 30, year: 365 };
 
 /** RepFlow's HTTP status per error code (`engines/booking/errors.py`); anything unlisted is 409. */
 const STATUS: Record<string, number> = {
@@ -15,6 +20,9 @@ const STATUS: Record<string, number> = {
   CLIENT_NOT_FOUND: 404,
   LOCATION_NOT_FOUND: 404,
   PACKAGE_NOT_FOUND: 404,
+  ENTITLEMENT_NOT_FOUND: 404,
+  STAFF_NOT_FOUND: 404,
+  STAFF_NOT_ALLOWED: 403,
   INVALID_API_KEY: 401,
   UNAUTHENTICATED: 401,
   ORIGIN_NOT_ALLOWED: 403,
@@ -73,6 +81,40 @@ export interface Package {
   purchase_url: string | null;
   price_cents: number | null;
   currency: string;
+  payment_plan: { installments: number; amount_cents: number } | null;
+  active: boolean;
+  audience: "individual" | "group";
+  listed: boolean;
+  show_price: boolean;
+  external_reference: string | null;
+  category_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What staff and a server key may set on a package. `kind` is fixed once it exists. */
+export type PackageInput = Partial<Omit<Package, "id" | "price_display" | "purchase_url" | "created_by" | "created_at" | "updated_at">>;
+
+export type PersonKind = "client" | "staff";
+export type LinkResult = "linked" | "needs_confirmation" | "created" | "not_found";
+
+export interface LinkInput {
+  external_user_id: string;
+  person: PersonKind;
+  email: string | null;
+  phone: string | null;
+  link_code: string | null;
+  create: boolean;
+  first_name: string | null;
+  last_name: string | null;
+}
+
+interface LinkCode {
+  kind: PersonKind;
+  person_id: string;
+  expires_at: number;
+  used: boolean;
 }
 
 export interface Session {
@@ -127,6 +169,13 @@ export interface Entitlement {
   provider: string;
   granted_by: string;
   created_at: string;
+  /** Billing of a membership or payment plan bought at checkout. */
+  plan_installments: number | null;
+  plan_amount_cents: number | null;
+  plan_payments_made: number | null;
+  plan_status: "active" | "past_due" | "paid" | "ended" | null;
+  plan_period_end: string | null;
+  plan_cancel_at_period_end: boolean;
 }
 
 export interface Client {
@@ -146,6 +195,7 @@ export interface Checkout {
   package_id: string;
   success_url: string;
   cancel_url: string;
+  pay_in_installments: boolean;
   paid: boolean;
 }
 
@@ -156,6 +206,9 @@ export interface OutboxMessage {
   body: string;
   sent_at: string;
 }
+
+/** `lead_source` of a client an app created. */
+const APP_LEAD_SOURCE = "RepFlow: Branded App";
 
 /** E.164 with a US default, as RepFlow's `normalize_phone_e164`. */
 export const normalizePhone = (phone: string) => {
@@ -195,12 +248,30 @@ const toPackage = (p: SeedPackage): Package => ({
   purchase_url: p.purchase_url ?? null,
   price_cents: p.price_cents,
   currency: p.currency ?? "usd",
+  payment_plan: p.payment_plan ?? null,
+  active: true,
+  audience: "individual",
+  listed: true,
+  show_price: true,
+  external_reference: null,
+  category_id: null,
+  created_by: null,
+  created_at: iso(Date.now()),
+  updated_at: iso(Date.now()),
 });
+
+/** RepFlow's price line for a package. */
+function priceDisplay(p: Package): string | null {
+  if (p.price_cents === null) return null;
+  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: p.currency, minimumFractionDigits: p.price_cents % 100 ? 2 : 0 }).format(p.price_cents / 100);
+  return p.kind === "recurring" ? `${amount}/${p.recurring_interval}` : amount;
+}
 
 /** In-memory booking engine: the subset of RepFlow's rules the template exercises. */
 export class Store {
   readonly location: Seed["location"];
-  readonly staff: Seed["staff"];
+  readonly roles: Seed["roles"];
+  readonly staff: SeedStaff[];
   readonly offerings: Offering[];
   readonly packages: Package[];
   readonly clients = new Map<string, Client>();
@@ -210,11 +281,17 @@ export class Store {
   readonly checkouts = new Map<string, Checkout>();
   readonly tokens = new Map<string, { client_id: string; expires_at: number }>();
   readonly outbox: OutboxMessage[] = [];
+  /** `{kind}:{external_user_id}` to the linked client or staff id. */
+  readonly links = new Map<string, string>();
+  private readonly linkCodes = new Map<string, LinkCode>();
+  private readonly linkAttempts = new Map<string, number[]>();
+  private readonly packageKeys = new Map<string, string>();
   private seq = 0;
 
   constructor(seed: Seed) {
     this.location = seed.location;
-    this.staff = seed.staff;
+    this.roles = seed.roles;
+    this.staff = seed.staff.map((s) => ({ ...s }));
     this.offerings = seed.offerings.map(toOffering);
     this.packages = seed.packages.map(toPackage);
     const now = Date.now();
@@ -396,6 +473,148 @@ export class Store {
     return { location_id: this.location.id, ...c, status: this.clientStatus(c), photo_url: null, deleted: false };
   }
 
+  /** The words RepFlow puts on what a client holds (`engines/booking/membership.py`), for the states the mock can reach. */
+  membership(clientId: string) {
+    const now = Date.now();
+    const day = (at: string) => new Intl.DateTimeFormat("en-US", { timeZone: this.location.timezone, month: "long", day: "numeric" }).format(new Date(at));
+    const words = (e: Entitlement) => {
+      const base = { package_id: e.package_id, plan: e.package_name, staff_notes: e.provider === "manual" ? ["Added by staff"] : [], date: null, action: "none" };
+      const ended = e.status !== "active" || (e.ends_at !== null && Date.parse(e.ends_at) <= now);
+      const usedUp = e.kind === "one_time" && e.credits_total !== null && e.credits_used >= e.credits_total;
+      if (ended || usedUp) return { ...base, state: "ended", has_access: false, label: "Ended", detail: usedUp ? "All sessions used." : e.ends_at && `Ended ${day(e.ends_at)}.` };
+      if (e.plan_status === "past_due") return { ...base, state: "past_due", has_access: true, label: "Payment failed", detail: "Payment failed. Update your card.", action: "update_card" };
+      if (e.plan_period_end && e.plan_cancel_at_period_end) return { ...base, state: "canceling", has_access: true, label: "Canceling", detail: `Ends ${day(e.plan_period_end)}.` };
+      if (e.plan_period_end && e.plan_installments) {
+        return { ...base, state: "active", has_access: true, label: "Active", detail: `Payment ${e.plan_payments_made} of ${e.plan_installments} made. Next payment ${day(e.plan_period_end)}.` };
+      }
+      if (e.plan_period_end) return { ...base, state: "active", has_access: true, label: "Active", detail: `Renews ${day(e.plan_period_end)}.` };
+      return { ...base, state: "active", has_access: true, label: "Active", detail: e.ends_at && `Active until ${day(e.ends_at)}.` };
+    };
+    const held = this.clientEntitlements(clientId)
+      .sort((a, b) => Number(b.kind === "recurring") - Number(a.kind === "recurring") || Date.parse(b.starts_at) - Date.parse(a.starts_at))
+      .map(words)
+      .sort((a, b) => Number(b.has_access) - Number(a.has_access));
+    const none = { state: "none", has_access: false, package_id: null, plan: null, label: "No membership", detail: null, date: null, action: "none", staff_notes: [] };
+    const [first = none, ...others] = held;
+    return { ...first, action: held.some((h) => h.action === "update_card") ? "update_card" : first.action, others };
+  }
+
+  // --- staff -----------------------------------------------------------------
+
+  staffView(s: SeedStaff) {
+    const [first_name, ...rest] = s.name.split(" ");
+    const role = this.roles.find((r) => r.id === s.role);
+    const status = s.status ?? "active";
+    return {
+      id: s.user_id,
+      first_name,
+      last_name: rest.join(" "),
+      email: s.email,
+      avatar_url: null,
+      status,
+      role: s.role,
+      role_name: role?.name ?? s.role,
+      permissions: status === "active" ? (role?.permissions ?? []) : [],
+      shown_to_clients: s.shown_to_clients ?? false,
+      public_title: s.public_title ?? null,
+    };
+  }
+
+  staffMember(id: string) {
+    const s = this.staff.find((x) => x.user_id === id);
+    if (!s) throw new RepFlowError("STAFF_NOT_FOUND", "Staff member not found");
+    return this.staffView(s);
+  }
+
+  /** The author of a request: the staff member it names, who must be active and hold `permission`, else the app. */
+  author(staffId: string | undefined, permission: string | null): string {
+    if (!staffId) return "Template app";
+    const s = this.staff.find((x) => x.user_id === staffId);
+    const view = s && this.staffView(s);
+    if (!view || view.status !== "active" || (permission && !view.permissions.includes(permission))) {
+      throw new RepFlowError("STAFF_NOT_ALLOWED", "This staff member is not active here or their role does not allow this", permission ? { permission } : {});
+    }
+    return s.name;
+  }
+
+  // --- linking people (`engines/app_links.py`) ---------------------------------
+
+  private personExists = (kind: PersonKind, id: string) => (kind === "client" ? this.clients.has(id) : this.staff.some((s) => s.user_id === id && s.status !== "inactive"));
+
+  private linkedTo(kind: PersonKind, uid: string): string | null {
+    const id = this.links.get(`${kind}:${uid}`);
+    return id && this.personExists(kind, id) ? id : null;
+  }
+
+  /** Links `uid` to the person, or needs_confirmation when another user of the app has them. */
+  private attach(kind: PersonKind, uid: string, id: string) {
+    const taken = [...this.links].some(([key, person]) => key.startsWith(`${kind}:`) && key !== `${kind}:${uid}` && person === id);
+    if (taken) return this.linkAnswer("needs_confirmation");
+    this.links.set(`${kind}:${uid}`, id);
+    return this.linkAnswer("linked", kind, id);
+  }
+
+  private linkAnswer = (result: LinkResult, kind?: PersonKind, id?: string) => ({
+    result,
+    client_id: kind === "client" ? id! : null,
+    staff_user_id: kind === "staff" ? id! : null,
+  });
+
+  /** `POST /server/links`: an existing link, then a code, then a verified email or phone, then a new lead. */
+  link(input: LinkInput) {
+    const { external_user_id: uid, person } = input;
+    const creates = input.create && person === "client";
+    if (creates && !input.first_name) throw new RepFlowError("INVALID_INPUT", "Send first_name to create a lead");
+    const held = this.linkedTo(person, uid);
+    if (held) return this.linkAnswer("linked", person, held);
+
+    const recent = (this.linkAttempts.get(uid) ?? []).filter((at) => at > Date.now() - LINK_WINDOW_MS);
+    if (recent.length >= LINK_ATTEMPTS) throw new RepFlowError("RATE_LIMITED", "Too many attempts to link this user", { retry_after_seconds: 900 });
+    this.linkAttempts.set(uid, [...recent, Date.now()]);
+
+    const grant = input.link_code ? this.linkCodes.get(input.link_code) : undefined;
+    if (grant) {
+      const already = this.linkedTo(grant.kind, uid);
+      if (already) return this.linkAnswer("linked", grant.kind, already);
+      if (!grant.used && grant.expires_at > Date.now() && this.personExists(grant.kind, grant.person_id)) {
+        const answer = this.attach(grant.kind, uid, grant.person_id);
+        if (answer.result === "linked") grant.used = true;
+        return answer;
+      }
+    }
+    const email = input.email?.toLowerCase() ?? null;
+    const phone = input.phone ? normalizePhone(input.phone) : null;
+    const matches =
+      person === "client"
+        ? [...this.clients.values()].filter((c) => (email && c.email?.toLowerCase() === email) || (phone && c.phone === phone)).map((c) => c.client_id)
+        : this.staff.filter((s) => s.status !== "inactive" && email && s.email.toLowerCase() === email).map((s) => s.user_id);
+    if (matches.length > 1) return this.linkAnswer("needs_confirmation");
+    if (matches[0]) return this.attach(person, uid, matches[0]);
+    if (!creates) return this.linkAnswer("not_found");
+    if (!email && !phone) throw new RepFlowError("INVALID_INPUT", "Send a verified email or phone to create a lead");
+    const client = this.createClient({ first_name: input.first_name, last_name: input.last_name, email, phone, lead_source: APP_LEAD_SOURCE });
+    this.attach("client", uid, client.client_id);
+    return this.linkAnswer("created", "client", client.client_id);
+  }
+
+  createLinkCode(kind: PersonKind, id: string) {
+    if (!this.personExists(kind, id)) throw new RepFlowError(kind === "client" ? "CLIENT_NOT_FOUND" : "STAFF_NOT_FOUND", "Person not found");
+    const code = crypto.randomUUID().replaceAll("-", "");
+    const expires = Date.now() + LINK_CODE_MS;
+    this.linkCodes.set(code, { kind, person_id: id, expires_at: expires, used: false });
+    return { code, url: null, expires_at: iso(expires) };
+  }
+
+  /** Erases a lead the app created who never bought or booked. An unknown client is already erased. */
+  erase(clientId: string) {
+    const client = this.clients.get(clientId);
+    if (!client) return;
+    if (client.lead_source !== APP_LEAD_SOURCE || this.clientEntitlements(clientId).length || this.clientBookings(clientId).length) {
+      throw new RepFlowError("CLIENT_HAS_HISTORY", "This client has purchases or bookings, so their record is kept");
+    }
+    this.clients.delete(clientId);
+  }
+
   // --- auth ----------------------------------------------------------------
 
   issueTokens(client: Client, created: boolean) {
@@ -430,7 +649,7 @@ export class Store {
     if (!input.first_name) throw new RepFlowError("SIGNUP_REQUIRED", "New here? Send first_name (and last_name) to sign up.");
     let phone = input.phone ? normalizePhone(input.phone) : null;
     if (phone && [...this.clients.values()].some((c) => c.phone === phone)) phone = null;
-    const client = this.createClient({ first_name: input.first_name, last_name: input.last_name, email: input.email, phone, lead_source: "RepFlow: Branded App" });
+    const client = this.createClient({ first_name: input.first_name, last_name: input.last_name, email: input.email, phone, lead_source: APP_LEAD_SOURCE });
     return this.issueTokens(client, true);
   }
 
@@ -468,8 +687,9 @@ export class Store {
 
   private purchasable(o: Offering) {
     return this.packages
+      .filter((p) => p.active && p.listed)
       .filter((p) => (p.grants_all || p.grants_offering_ids.includes(o.id)) && (!o.accepted_package_ids.length || o.accepted_package_ids.includes(p.id)))
-      .map((p) => ({ ...p }));
+      .map((p) => this.publicPackage(p));
   }
 
   /** The entitlement that pays for a seat: active, started, not ended, covering the offering, with a credit left. */
@@ -611,6 +831,89 @@ export class Store {
 
   // --- packages ------------------------------------------------------------
 
+  /** A package as clients see it, without its price when that is not shown before checkout. */
+  publicPackage(p: Package) {
+    const { active: _a, audience: _u, listed: _l, show_price, external_reference: _e, category_id: _c, created_by: _b, created_at: _ca, updated_at: _ua, ...view } = p;
+    return show_price ? view : { ...view, price_cents: null, price_display: null, payment_plan: null };
+  }
+
+  /** A package as those who edit it see it. */
+  editorPackage(p: Package) {
+    const sync = p.price_cents !== null && this.location.payments_connected ? { provider: "stripe", state: "synced", error: null, changed_there: {}, synced_at: p.updated_at } : null;
+    return { ...p, sync };
+  }
+
+  private checkPackage(p: Package) {
+    const refuse = (message: string) => {
+      throw new RepFlowError("INVALID_INPUT", message);
+    };
+    if (p.payment_plan && p.kind === "recurring") refuse("A recurring package cannot have a payment plan");
+    if (p.payment_plan && p.price_cents === null) refuse("A payment plan needs a price");
+    const unknown = p.grants_offering_ids.find((id) => !this.offerings.some((o) => o.id === id));
+    if (unknown) refuse(`Unknown offering: ${unknown}`);
+  }
+
+  createPackage(input: PackageInput & { name: string; kind: Package["kind"] }, author: string, idempotencyKey?: string): Package {
+    const first = idempotencyKey && this.packageKeys.get(idempotencyKey);
+    if (first) return this.package(first);
+    const base = toPackage({ id: this.nextId("pkg"), session_credits: null, validity_days: null, price_cents: null, name: input.name, kind: input.kind });
+    const p: Package = { ...base, ...input, created_by: author };
+    p.recurring_interval = p.kind === "recurring" ? (p.recurring_interval ?? "month") : null;
+    p.price_display = priceDisplay(p);
+    this.checkPackage(p);
+    this.packages.push(p);
+    if (idempotencyKey) this.packageKeys.set(idempotencyKey, p.id);
+    return p;
+  }
+
+  updatePackage(id: string, changes: PackageInput, expectedUpdatedAt: string | null): Package {
+    const p = this.package(id);
+    if (expectedUpdatedAt && Date.parse(expectedUpdatedAt) !== Date.parse(p.updated_at)) {
+      throw new RepFlowError("PACKAGE_CHANGED", "This package was changed since you opened it");
+    }
+    const next = { ...p, ...changes, updated_at: new Date(Math.max(Date.now(), Date.parse(p.updated_at) + 1)).toISOString() };
+    next.price_display = "price_cents" in changes || "currency" in changes ? priceDisplay(next) : next.price_display;
+    this.checkPackage(next);
+    return Object.assign(p, next);
+  }
+
+  /** `POST /me/checkout`, up to the processor's page. */
+  checkout(clientId: string, packageId: string, input: Pick<Checkout, "success_url" | "cancel_url" | "pay_in_installments">): Checkout {
+    const p = this.packages.find((x) => x.id === packageId && x.active);
+    if (!p) throw new RepFlowError("PACKAGE_NOT_FOUND", "Package not found");
+    if (p.price_cents === null) throw new RepFlowError("PACKAGE_NOT_FOR_SALE", "This package is not sold online");
+    if (input.pay_in_installments && !p.payment_plan) throw new RepFlowError("PLAN_NOT_AVAILABLE", "This package has no payment plan");
+    if (!this.location.payments_connected) throw new RepFlowError("PAYMENTS_NOT_CONFIGURED", "Online payments are not set up for this location");
+    const paying = this.clientEntitlements(clientId).some((e) => e.package_id === p.id && (e.plan_status === "active" || e.plan_status === "past_due"));
+    if (paying) throw new RepFlowError("ALREADY_OWNED", p.kind === "recurring" ? "You already have this membership" : "You are still paying for this package");
+    const checkout: Checkout = { id: crypto.randomUUID(), client_id: clientId, package_id: p.id, ...input, paid: false };
+    this.checkouts.set(checkout.id, checkout);
+    return checkout;
+  }
+
+  /** The processor reported the payment: grants the package under the checkout's id. Safe to repeat. */
+  pay(checkout: Checkout) {
+    if (checkout.paid) return;
+    checkout.paid = true;
+    const p = this.package(checkout.package_id);
+    const ent = this.grant(checkout.client_id, p.id, { provider: "stripe", id: checkout.id });
+    if (p.kind === "recurring" || checkout.pay_in_installments) {
+      ent.plan_status = "active";
+      ent.plan_installments = checkout.pay_in_installments ? p.payment_plan!.installments : null;
+      ent.plan_amount_cents = checkout.pay_in_installments ? p.payment_plan!.amount_cents : p.price_cents;
+      ent.plan_payments_made = 1;
+      ent.plan_period_end = iso(Date.now() + INTERVAL_DAYS[p.recurring_interval ?? "month"]! * 86_400_000);
+    }
+  }
+
+  setCancelAtPeriodEnd(clientId: string, entitlementId: string, cancel: boolean): Entitlement {
+    const e = this.entitlements.get(entitlementId);
+    if (!e || e.client_id !== clientId) throw new RepFlowError("ENTITLEMENT_NOT_FOUND", "Package not found");
+    if (e.kind !== "recurring" || (e.plan_status !== "active" && e.plan_status !== "past_due")) throw new RepFlowError("INVALID_STATE", "This is not a running membership");
+    e.plan_cancel_at_period_end = cancel;
+    return e;
+  }
+
   /** Grants a package, as a staff grant or a paid checkout does. */
   grant(clientId: string, packageId: string, opts: { provider: string; startsAt?: number; id?: string }): Entitlement {
     const p = this.package(packageId);
@@ -632,6 +935,12 @@ export class Store {
       provider: opts.provider,
       granted_by: opts.provider === "manual" ? "u_owner" : "system",
       created_at: iso(starts),
+      plan_installments: null,
+      plan_amount_cents: null,
+      plan_payments_made: null,
+      plan_status: null,
+      plan_period_end: null,
+      plan_cancel_at_period_end: false,
     };
     this.entitlements.set(ent.id, ent);
     return ent;

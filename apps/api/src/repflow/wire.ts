@@ -26,7 +26,7 @@ export interface RfOffering {
   location_room: string | null;
 }
 
-/** `GET /packages`. `price_cents` and `currency` come with RepFlow PR #18 (studio payments). */
+/** `GET /packages`. */
 export interface RfPackage {
   id: string;
   name: string;
@@ -34,13 +34,75 @@ export interface RfPackage {
   kind: "one_time" | "recurring";
   session_credits: number | null;
   validity_days: number | null;
-  recurring_interval: string | null;
+  recurring_interval: "week" | "month" | "year" | null;
   grants_all: boolean;
   grants_offering_ids: string[];
   price_display: string | null;
   purchase_url: string | null;
+  /** Null when the package has no price, or hides it until checkout. */
   price_cents?: number | null;
   currency?: string;
+  payment_plan?: { installments: number; amount_cents: number } | null;
+}
+
+/** `GET /server/packages`: a package as those who edit it see it. */
+export interface RfEditorPackage extends RfPackage {
+  active: boolean;
+  listed: boolean;
+  show_price: boolean;
+  /** Null when the package has no price or the location has no payment processor. */
+  sync: { provider: string; state: "pending" | "synced" | "error" | "changed"; error: string | null } | null;
+  updated_at: string;
+}
+
+/** What `POST /server/packages` and `PATCH /server/packages/{id}` accept, of the fields the template uses. */
+export type RfPackageInput = Partial<
+  Pick<
+    RfEditorPackage,
+    | "name"
+    | "description"
+    | "kind"
+    | "session_credits"
+    | "validity_days"
+    | "recurring_interval"
+    | "grants_all"
+    | "grants_offering_ids"
+    | "price_cents"
+    | "currency"
+    | "payment_plan"
+    | "listed"
+    | "active"
+  >
+>;
+
+export type RfPersonKind = "client" | "staff";
+
+/** `POST /server/links`. */
+export interface RfLinkAnswer {
+  result: "linked" | "needs_confirmation" | "created" | "not_found";
+  client_id: string | null;
+  staff_user_id: string | null;
+}
+
+/** `GET /server/staff`. A role is the location's own, so access is decided from `permissions`. */
+export interface RfStaffMember {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  status: "active" | "inactive";
+  role: string;
+  role_name: string;
+  permissions: string[];
+}
+
+/** `membership` in `GET /server/clients/{id}`, in words RepFlow writes for the client. */
+export interface RfMembership {
+  state: "none" | "starting" | "active" | "canceling" | "past_due" | "paused" | "ended";
+  plan: string | null;
+  label: string;
+  detail: string | null;
+  action: "none" | "update_card" | "contact";
 }
 
 /** `GET /sessions`, and `session` in a `/server/sessions` roster. */
@@ -94,6 +156,10 @@ export interface RfEntitlement {
   starts_at: string;
   ends_at: string | null;
   credits_remaining: number | null;
+  /** Billing of a membership or payment plan bought at checkout; null for anything else. */
+  plan_status?: "active" | "past_due" | "paid" | "ended" | null;
+  plan_period_end?: string | null;
+  plan_cancel_at_period_end?: boolean;
 }
 
 /** `client` in `GET /server/clients/{id}`: RepFlow's stored client record. */
@@ -109,6 +175,7 @@ export interface RfClientRecord {
 
 export interface RfClientDetail {
   client: RfClientRecord;
+  membership?: RfMembership;
   entitlements: RfEntitlement[];
   upcoming_bookings: RfBooking[];
 }

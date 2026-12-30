@@ -116,17 +116,82 @@ describe("repflow mock", () => {
     expect(refused.status).toBe(402);
     expect(((await refused.json()) as any).error.purchasable_packages.map((p: any) => p.id)).toContain("pkg_intro_week");
 
-    const recurring = await call(app, "POST", "/me/checkout", { package_id: "pkg_monthly", success_url: "http://x/", cancel_url: "http://x/" }, token);
-    expect(((await recurring.json()) as any).error.code).toBe("INVALID_INPUT");
-    const res = await call(app, "POST", "/me/checkout", { package_id: "pkg_intro_week", success_url: "http://localhost:3410/done?s={CHECKOUT_SESSION_ID}", cancel_url: "http://localhost:3410/" }, token);
+    const res = await call(app, "POST", "/me/checkout", { package_id: "pkg_intro_week", success_url: "http://localhost:3410/done?s={CHECKOUT_ID}", cancel_url: "http://localhost:3410/" }, token);
     const { url, checkout_id } = (await res.json()) as { url: string; checkout_id: string };
     expect((await app.request(url)).status).toBe(200);
     const paid = await app.request(url, { method: "POST" });
     expect(paid.headers.get("location")).toBe(`http://localhost:3410/done?s=${checkout_id}`);
     await app.request(url, { method: "POST" });
     const ents = (await (await call(app, "GET", "/me/entitlements", undefined, token)).json()) as any[];
-    expect(ents).toMatchObject([{ id: `stripe_${checkout_id}`, package_id: "pkg_intro_week", credits_remaining: 3, provider: "stripe" }]);
+    expect(ents).toMatchObject([{ id: checkout_id, package_id: "pkg_intro_week", credits_remaining: 3, provider: "stripe" }]);
     expect((await call(app, "POST", "/me/bookings", { session_id: session.id }, token)).status).toBe(201);
+  });
+
+  it("sells a membership and a payment plan, which bill until they end", async () => {
+    const app = createApp();
+    const token = await signIn(app, "client@template.test");
+    const buy = async (body: Record<string, unknown>) => {
+      const res = await call(app, "POST", "/me/checkout", { success_url: "http://x/", cancel_url: "http://x/", ...body }, token);
+      const json = (await res.json()) as any;
+      if (json.url) await app.request(json.url, { method: "POST" });
+      return json;
+    };
+    expect((await buy({ package_id: "pkg_intro_week", pay_in_installments: true })).error.code).toBe("PLAN_NOT_AVAILABLE");
+    const membership = await buy({ package_id: "pkg_monthly" });
+    expect((await buy({ package_id: "pkg_monthly" })).error.code).toBe("ALREADY_OWNED");
+    const plan = await buy({ package_id: "pkg_class_pack_10", pay_in_installments: true });
+    expect(plan.amount_cents).toBe(10500);
+
+    const path = `/server/clients/c_jordan/entitlements/${membership.checkout_id}`;
+    expect(await (await call(app, "PATCH", path, { cancel_at_period_end: true })).json()).toMatchObject({ plan_status: "active", plan_cancel_at_period_end: true });
+    const detail = (await (await call(app, "GET", "/server/clients/c_jordan")).json()) as any;
+    expect(detail.membership).toMatchObject({ state: "canceling", plan: "Monthly Membership" });
+    expect(detail.membership.others[0].detail).toMatch(/^Payment 1 of 2 made/);
+    expect((await call(app, "PATCH", `/server/clients/c_jordan/entitlements/${plan.checkout_id}`, { cancel_at_period_end: true })).status).toBe(409);
+    expect(((await (await call(app, "POST", "/me/payment-portal", { return_url: "http://x/" }, token)).json()) as any).url).toContain("/portal");
+  });
+
+  it("links users to clients and staff in RepFlow's order: link, code, match, create", async () => {
+    const app = createApp();
+    const link = async (body: Record<string, unknown>) => (await (await call(app, "POST", "/server/links", body)).json()) as any;
+    expect(await link({ external_user_id: "a", email: "CLIENT@template.test" })).toMatchObject({ result: "linked", client_id: "c_jordan" });
+    expect(await link({ external_user_id: "a", email: "priya@example.com" })).toMatchObject({ client_id: "c_jordan" });
+    expect((await link({ external_user_id: "b", email: "client@template.test" })).result).toBe("needs_confirmation");
+    expect((await link({ external_user_id: "b", email: "new@example.com" })).result).toBe("not_found");
+    expect((await link({ external_user_id: "b", email: "new@example.com", create: true, first_name: "New" })).result).toBe("created");
+    expect(await link({ external_user_id: "a", person: "staff", email: "maya@template.test" })).toMatchObject({ staff_user_id: "u_maya" });
+
+    const { code } = (await (await call(app, "POST", "/server/link-codes", { client_id: "c_marcus" })).json()) as any;
+    expect(await link({ external_user_id: "c", person: "staff", link_code: code })).toMatchObject({ client_id: "c_marcus", staff_user_id: null });
+    expect(await link({ external_user_id: "c", link_code: code })).toMatchObject({ client_id: "c_marcus" });
+    expect((await link({ external_user_id: "d", link_code: code })).result).toBe("not_found");
+    expect((await call(app, "DELETE", "/server/links/client/c")).status).toBe(204);
+    expect((await link({ external_user_id: "c" })).result).toBe("not_found");
+  });
+
+  it("limits a staff member to their role's permissions", async () => {
+    const app = createApp();
+    const as = (staff: string, body: unknown) =>
+      app.request(`${base}/server/packages`, { method: "POST", headers: { ...key, "X-RepFlow-Staff": staff }, body: JSON.stringify(body) });
+    const pkg = { name: "Trial", kind: "one_time", price_cents: 1500 };
+    expect(((await (await as("u_sam", pkg)).json()) as any).error.code).toBe("STAFF_NOT_ALLOWED");
+    expect(await (await as("u_maya", pkg)).json()).toMatchObject({ created_by: "Maya Chen", price_display: "$15", sync: { state: "synced" } });
+    expect(((await (await call(app, "GET", "/packages")).json()) as any[]).some((p) => p.name === "Trial")).toBe(true);
+    expect((await as("u_maya", { ...pkg, price: 3 })).status).toBe(422);
+  });
+
+  it("hands an approved app connection its keys once", async () => {
+    const app = createApp();
+    const post = (path: string, body: unknown) => app.request(`http://repflow.test${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const request = { app_name: "Studio app", business: "Studio", contact_name: "Sam", contact_email: "sam@example.com", scopes: ["clients:read"] };
+    const { id, claim_token, code } = (await (await post("/api/public/app-connections", request)).json()) as any;
+    expect(code).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
+    const claim = async () => (await (await post(`/api/public/app-connections/${id}/claim`, { claim_token })).json()) as any;
+    expect((await claim()).status).toBe("pending");
+    expect((await post(`/api/public/app-connections/${id}/claim`, { claim_token: "wrong" })).status).toBe(404);
+    await app.request(`http://repflow.test/dev/app-connections/${id}`, { method: "POST", body: new URLSearchParams({ decision: "approved" }) });
+    expect(await claim()).toMatchObject({ status: "approved", location: { slug: "template-studio" }, app_key: expect.stringMatching(/^rfk_/), lead_key: expect.stringMatching(/^rfl_/) });
+    expect(await claim()).toMatchObject({ status: "claimed", app_key: null });
   });
 
   it("refuses checkout when the location has no payment processor", async () => {

@@ -47,7 +47,7 @@ describe("routes", () => {
     expect((await call("/v1/nope")).status).toBe(404);
     const res = await call("/v1/admin/clients", "client");
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: { code: "forbidden", message: "Admins only" } });
+    expect(await res.json()).toEqual({ error: { code: "forbidden", message: "Staff only" } });
   });
 
   it("links /v1/me to the RepFlow client with the same email", async () => {

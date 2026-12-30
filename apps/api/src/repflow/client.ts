@@ -1,22 +1,27 @@
-import { badRequest, conflict, notFound, unavailable, upstreamError } from "../lib/errors.js";
+import { badRequest, notFound, unavailable, upstreamError } from "../lib/errors.js";
 import { addDays, daysBetween } from "../lib/dates.js";
-import type { Attendee, Booking, Business, Client, Lead, Offering, SentSms, Session } from "../types.js";
+import type { AdminPackage, Attendee, Booking, Business, Client, Lead, Offering, SentSms, Service, Session } from "../types.js";
 import { RepFlowError, errorMessage, isApiError, toApiError } from "./errors.js";
-import { appointmentIds, attendees, classToSession, isBuyable, slotToSession, toBooking, toClient, toOffering, type Catalog } from "./map.js";
+import { appointmentIds, attendees, classToSession, isBilling, isBuyable, slotToSession, toBooking, toClient, toOffering, type Catalog } from "./map.js";
+import { fromPackageInput, toAdminPackage, type PackageChanges, type PackageInput } from "./packages.js";
 import { decodeSessionId } from "./session-id.js";
 import { ClientTokens } from "./tokens.js";
 import type {
   RfBooking,
   RfClientDetail,
   RfClientSearchResult,
+  RfEditorPackage,
   RfErrorBody,
+  RfLinkAnswer,
   RfLocation,
   RfOffering,
   RfOutboxMessage,
   RfPackage,
+  RfPersonKind,
   RfRoster,
   RfSession,
   RfSlot,
+  RfStaffMember,
   RfTokenPair,
 } from "./wire.js";
 
@@ -32,15 +37,16 @@ export interface RepFlowConfig {
   now?: () => number;
 }
 
-/** The RepFlow client a signed-in account acts as. `email` is the client's email in RepFlow. */
+/** The RepFlow client a signed-in account acts as. */
 export interface ClientIdentity {
   clientId: string;
-  email: string;
 }
 
 const TIMEOUT_MS = 10_000;
 /** Catalog reads (location, offerings, packages) are reused this long; RepFlow marks them cacheable for 60 s. */
 const CATALOG_TTL_MS = 60_000;
+/** Who an account is linked to, and what a staff member may do, are asked for again after this long. */
+const LINK_TTL_MS = 60_000;
 /** `GET /server/sessions` covers at most 7 local dates. */
 const ROSTER_DAYS = 7;
 const SEARCH_LIMIT = 20;
@@ -54,8 +60,22 @@ function segment(id: string): string {
   return enc(id);
 }
 
-/** What `POST /auth/server-session` gave: a client, or why RepFlow would not pick one. */
-export type SessionStart = { clientId: string } | { refused: "signup_required" | "ambiguous" };
+/** Names the staff member a request is made for, who becomes its author. RepFlow checks their permission. */
+const actingAs = (staffId: string | undefined): Record<string, string> => (staffId ? { "X-RepFlow-Staff": staffId } : {});
+
+/** What `POST /server/links` gave: who the account is linked to, or why it is not. */
+export type LinkAnswer =
+  | { result: "linked" | "created"; clientId: string | null; staffId: string | null }
+  | { result: "needs_confirmation" | "not_found"; clientId: null; staffId: null };
+
+/** What this API vouches for about an account. Send only an email Firebase has verified. */
+export interface LinkRequest {
+  person: RfPersonKind;
+  email?: string | undefined;
+  code?: string | undefined;
+  /** Creates a lead with this name when nobody matches. Clients only. */
+  create?: { firstName: string; lastName?: string | undefined } | undefined;
+}
 
 /**
  * The one HTTP client for RepFlow's public booking API v1, acting for one location with a server key. Catalog and
@@ -65,11 +85,12 @@ export type SessionStart = { clientId: string } | { refused: "signup_required" |
 export class RepFlow {
   private readonly tokens: ClientTokens;
   private readonly catalogCache = new Map<string, { at: number; value: Promise<unknown> }>();
+  private readonly linkCache = new Map<string, { at: number; value: Promise<unknown> }>();
   private readonly pendingSessions = new Map<string, Promise<string>>();
   private readonly now: () => number;
 
   constructor(private readonly config: RepFlowConfig) {
-    this.now = config.now ?? Date.now;
+    this.now = config.now ?? (() => Date.now());
     this.tokens = new ClientTokens(this.now);
   }
 
@@ -107,8 +128,8 @@ export class RepFlow {
   }
 
   /** A location route with the server key, RepFlow errors mapped to API errors. */
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const headers = this.keyHeader();
+  private async call<T>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
+    const headers = { ...this.keyHeader(), ...extra };
     try {
       return await this.send<T>(method, `${this.base}${path}`, { body, headers });
     } catch (error) {
@@ -116,12 +137,16 @@ export class RepFlow {
     }
   }
 
-  private cached<T>(key: string, load: () => Promise<T>): Promise<T> {
-    const hit = this.catalogCache.get(key);
-    if (hit && this.now() - hit.at < CATALOG_TTL_MS) return hit.value as Promise<T>;
+  private cached<T>(key: string, load: () => Promise<T>, cache = this.catalogCache, ttl = CATALOG_TTL_MS): Promise<T> {
+    const hit = cache.get(key);
+    if (hit && this.now() - hit.at < ttl) return hit.value as Promise<T>;
+    for (const [k, entry] of cache) if (this.now() - entry.at >= ttl) cache.delete(k);
     const value = load();
-    this.catalogCache.set(key, { at: this.now(), value });
-    value.catch(() => this.catalogCache.delete(key));
+    const entry = { at: this.now(), value };
+    cache.set(key, entry);
+    value.catch(() => {
+      if (cache.get(key) === entry) cache.delete(key);
+    });
     return value;
   }
 
@@ -146,7 +171,7 @@ export class RepFlow {
     return (await this.location()).timezone;
   }
 
-  /** Packages the apps can sell (one-time, with a price), as offerings. */
+  /** Packages the apps can sell, as offerings. */
   async offerings(): Promise<Offering[]> {
     const [packages, offerings] = await Promise.all([this.packages(), this.rfOfferings()]);
     const appointments = appointmentIds(offerings);
@@ -227,43 +252,132 @@ export class RepFlow {
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   }
 
-  async sendSms(clientId: string, body: string): Promise<void> {
-    await this.call<unknown>("POST", `/server/clients/${segment(clientId)}/messages`, { channel: "sms", body });
+  async sendSms(clientId: string, body: string, actor?: string): Promise<void> {
+    await this.call<unknown>("POST", `/server/clients/${segment(clientId)}/messages`, { channel: "sms", body }, actingAs(actor));
+  }
+
+  // --- linking accounts --------------------------------------------------------
+
+  /** `POST /server/links` for a Firebase account, named to RepFlow by its uid. */
+  async link(uid: string, { person, email, code, create }: LinkRequest): Promise<LinkAnswer> {
+    const answer = await this.call<RfLinkAnswer>("POST", "/server/links", {
+      external_user_id: uid,
+      person,
+      ...(email ? { email } : {}),
+      ...(code ? { link_code: code } : {}),
+      ...(create ? { create: true, first_name: create.firstName, last_name: create.lastName ?? null } : {}),
+    });
+    this.forgetLinks(uid);
+    if (answer.result === "linked" || answer.result === "created") return { result: answer.result, clientId: answer.client_id, staffId: answer.staff_user_id };
+    return { result: answer.result, clientId: null, staffId: null };
+  }
+
+  /**
+   * The client or staff member the account is linked to now, or null. Asks without an email, so RepFlow answers from
+   * the link alone and one removed there stays removed. An answer is reused only while `stored`, the id this API has
+   * saved, stays the same, and "no link" never is: another instance may have linked the account since.
+   */
+  async linkedPerson(uid: string, person: RfPersonKind, stored?: string | null): Promise<string | null> {
+    const key = `${person}:${uid}:${stored ?? ""}`;
+    const ask = async () => {
+      try {
+        const answer = await this.send<RfLinkAnswer>("POST", `${this.base}/server/links`, { body: { external_user_id: uid, person }, headers: this.keyHeader() });
+        return answer.result === "linked" ? (person === "client" ? answer.client_id : answer.staff_user_id) : null;
+      } catch (error) {
+        if (!(error instanceof RepFlowError)) throw error;
+        // RepFlow limits only tries by accounts with no link.
+        if (error.code === "RATE_LIMITED") return null;
+        throw toApiError(error, "POST /server/links");
+      }
+    };
+    if (!stored) return ask();
+    const id = await this.cached(key, ask, this.linkCache, LINK_TTL_MS);
+    if (!id) this.linkCache.delete(key);
+    return id;
+  }
+
+  async unlink(uid: string, person: RfPersonKind): Promise<void> {
+    await this.call<void>("DELETE", `/server/links/${person}/${segment(uid)}`);
+    this.forgetLinks(uid);
+  }
+
+  /** A single-use code, good for 14 days, that links whichever account redeems it to this person. */
+  async linkCode(person: { clientId: string } | { staffId: string }, actor?: string): Promise<{ code: string; expiresAt: string }> {
+    const body = "clientId" in person ? { client_id: person.clientId } : { staff_user_id: person.staffId };
+    const issued = await this.call<{ code: string; expires_at: string }>("POST", "/server/link-codes", body, actingAs(actor));
+    return { code: issued.code, expiresAt: issued.expires_at };
+  }
+
+  private forgetLinks(uid: string) {
+    for (const key of this.linkCache.keys()) if (key.startsWith(`client:${uid}:`) || key.startsWith(`staff:${uid}:`)) this.linkCache.delete(key);
+  }
+
+  // --- staff -------------------------------------------------------------------
+
+  /** The location's team by name, inactive people included. */
+  staff = (): Promise<RfStaffMember[]> => this.call<RfStaffMember[]>("GET", "/server/staff");
+
+  /** One staff member with their role's permissions, or null when they left the location. */
+  staffMember(id: string): Promise<RfStaffMember | null> {
+    const load = () =>
+      this.call<RfStaffMember>("GET", `/server/staff/${segment(id)}`).catch((error: unknown) => {
+        if (isApiError(error, "not_found")) return null;
+        throw error;
+      });
+    return this.cached(`member:${id}`, load, this.linkCache, LINK_TTL_MS);
+  }
+
+  // --- packages (server key) -----------------------------------------------------
+
+  /** Every package, archived and unlisted ones included, with the services one can cover. */
+  async adminPackages(): Promise<{ packages: AdminPackage[]; services: Service[] }> {
+    const [packages, offerings] = await Promise.all([this.call<RfEditorPackage[]>("GET", "/server/packages"), this.rfOfferings()]);
+    return { packages: packages.map(toAdminPackage), services: offerings.map((o) => ({ id: o.id, name: o.title, kind: o.kind })) };
+  }
+
+  /** Creates the package in RepFlow, which adds it to the connected payment processor. A repeated key returns the first one. */
+  async createPackage(input: PackageInput, idempotencyKey?: string, actor?: string): Promise<AdminPackage> {
+    const headers = { ...actingAs(actor), ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) };
+    return this.savedPackage(await this.call<RfEditorPackage>("POST", "/server/packages", fromPackageInput(input), headers));
+  }
+
+  /** Changes the fields that are given. Refused when the package has changed since `updatedAt`. */
+  async updatePackage(id: string, changes: PackageChanges, updatedAt: string, actor?: string): Promise<AdminPackage> {
+    const body = { ...fromPackageInput(changes), expected_updated_at: updatedAt };
+    return this.savedPackage(await this.call<RfEditorPackage>("PATCH", `/server/packages/${segment(id)}`, body, actingAs(actor)));
+  }
+
+  private savedPackage(p: RfEditorPackage): AdminPackage {
+    this.catalogCache.delete("packages");
+    return toAdminPackage(p);
+  }
+
+  // --- a client's packages and record (server key) -------------------------------
+
+  /** Stops a membership when the paid period ends, or keeps it. */
+  async setRenews(clientId: string, entitlementId: string, renews: boolean): Promise<void> {
+    await this.call<unknown>("PATCH", `/server/clients/${segment(clientId)}/entitlements/${segment(entitlementId)}`, { cancel_at_period_end: !renews });
+  }
+
+  /** Stops every membership still being charged, ones whose access has lapsed included. */
+  async stopMemberships(clientId: string): Promise<void> {
+    const { entitlements } = await this.call<RfClientDetail>("GET", `/server/clients/${segment(clientId)}`);
+    for (const e of entitlements) if (e.kind === "recurring" && isBilling(e) && !e.plan_cancel_at_period_end) await this.setRenews(clientId, e.id, false);
+  }
+
+  /** Erases a client who only ever signed up in the app. RepFlow keeps one with purchases or bookings (false). */
+  async eraseClient(clientId: string): Promise<boolean> {
+    try {
+      await this.send<void>("DELETE", `${this.base}/server/clients/${segment(clientId)}`, { headers: this.keyHeader() });
+      return true;
+    } catch (error) {
+      if (!(error instanceof RepFlowError)) throw error;
+      if (error.code === "CLIENT_HAS_HISTORY") return false;
+      throw toApiError(error, "DELETE /server/clients/{id}");
+    }
   }
 
   // --- client sessions ---------------------------------------------------------
-
-  /**
-   * `POST /auth/server-session` for an email this API has verified: RepFlow signs in the client with that email, or
-   * creates one as a lead when `name` is given. The access token is cached for the client.
-   */
-  async startSession(email: string, name?: { firstName: string; lastName?: string | undefined }): Promise<SessionStart> {
-    const body = { email, ...(name ? { first_name: name.firstName, last_name: name.lastName ?? null } : {}) };
-    try {
-      const pair = await this.serverSession(body);
-      this.tokens.set(pair.client.client_id, pair.access_token, pair.expires_at);
-      return { clientId: pair.client.client_id };
-    } catch (error) {
-      if (!(error instanceof RepFlowError)) throw error;
-      if (error.code === "SIGNUP_REQUIRED") return { refused: "signup_required" };
-      if (error.code === "ACCOUNT_AMBIGUOUS") return { refused: "ambiguous" };
-      throw toApiError(error, "POST /auth/server-session");
-    }
-  }
-
-  private async serverSession(body: Record<string, unknown>, retried = false): Promise<RfTokenPair> {
-    try {
-      return await this.send<RfTokenPair>("POST", `${this.base}/auth/server-session`, { body, headers: this.keyHeader() });
-    } catch (error) {
-      // Another request is signing up the same email; RepFlow asks for a short wait.
-      if (!retried && error instanceof RepFlowError && error.code === "RATE_LIMITED") {
-        const seconds = Number((error.body.error as { retry_after_seconds?: unknown } | undefined)?.retry_after_seconds ?? 1);
-        await new Promise((r) => setTimeout(r, Math.min(Math.max(seconds, 0), 2) * 1000));
-        return this.serverSession(body, true);
-      }
-      throw error;
-    }
-  }
 
   /** The client's cached access token, or a new one from a server session shared by concurrent callers. */
   private accessToken(who: ClientIdentity): Promise<string> {
@@ -278,15 +392,8 @@ export class RepFlow {
   }
 
   private async renewToken(who: ClientIdentity): Promise<string> {
-    let pair: RfTokenPair;
-    try {
-      pair = await this.serverSession({ email: who.email });
-    } catch (error) {
-      throw error instanceof RepFlowError ? toApiError(error, "POST /auth/server-session") : error;
-    }
-    if (pair.client.client_id !== who.clientId) {
-      throw conflict("This account's email now belongs to a different client record. Ask the studio to help.");
-    }
+    const pair = await this.call<RfTokenPair>("POST", "/auth/server-session", { client_id: who.clientId });
+    if (pair.client.client_id !== who.clientId) throw upstreamError();
     this.tokens.set(who.clientId, pair.access_token, pair.expires_at);
     return pair.access_token;
   }
@@ -334,14 +441,24 @@ export class RepFlow {
     await this.asClient<unknown>(who, "DELETE", `/me/bookings/${segment(bookingId)}`);
   }
 
-  /** A hosted checkout on the location's own payment processor for one package (RepFlow PR #18). */
-  async checkout(who: ClientIdentity, input: { offeringId: string; successUrl: string; cancelUrl: string }): Promise<{ url: string }> {
+  /**
+   * A hosted checkout on the location's own payment processor for one package. The package a paid checkout grants has
+   * the checkout's id.
+   */
+  async checkout(who: ClientIdentity, input: { offeringId: string; successUrl: string; cancelUrl: string; installments?: boolean }): Promise<{ url: string; checkoutId: string }> {
     const res = await this.asClient<{ checkout_id: string; url: string }>(who, "POST", "/me/checkout", {
       package_id: input.offeringId,
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,
+      ...(input.installments ? { pay_in_installments: true } : {}),
     });
-    return { url: res.url };
+    return { url: res.url, checkoutId: res.checkout_id };
+  }
+
+  /** The processor's page where the client changes the card a membership or payment plan charges. */
+  async paymentPortal(who: ClientIdentity, returnUrl: string): Promise<{ url: string }> {
+    const { url } = await this.asClient<{ url: string }>(who, "POST", "/me/payment-portal", { return_url: returnUrl });
+    return { url };
   }
 
   // --- leads and dev -------------------------------------------------------------
