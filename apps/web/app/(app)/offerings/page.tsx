@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Empty, Loading, Notice, PageHeader } from "@/components/ui";
 import { api, errorText, useQuery } from "@/lib/api";
-import { money, offeringKind, offeringTerms } from "@/lib/format";
+import { offeringKind, offeringTerms, planTerms, priceWithInterval } from "@/lib/format";
 import type { Offering } from "@/lib/types";
 
 export default function OfferingsPage() {
@@ -20,12 +20,14 @@ export default function OfferingsPage() {
     return () => window.removeEventListener("pageshow", reset);
   }, []);
 
-  async function buy(offeringId: string) {
-    setPending(offeringId);
+  async function buy(offeringId: string, installments = false) {
+    setPending(installments ? `${offeringId}:plan` : offeringId);
     setBuyError("");
     try {
       // The API adds `checkout=success` or `checkout=cancelled` to the return URL.
-      const { url } = await api<{ url: string }>("/v1/checkout", { method: "POST", body: { offeringId, returnUrl: `${window.location.origin}/` } });
+      const { url, checkoutId } = await api<{ url: string; checkoutId: string }>("/v1/checkout", { method: "POST", body: { offeringId, installments, returnUrl: `${window.location.origin}/` } });
+      // The home page looks for the package with this id when the client comes back.
+      sessionStorage.setItem("checkout_id", checkoutId);
       window.location.assign(url);
     } catch (err) {
       setBuyError(errorText(err));
@@ -52,13 +54,18 @@ export default function OfferingsPage() {
                   <Badge tone={o.kind === "intro" ? "accent" : "neutral"}>{offeringKind[o.kind]}</Badge>
                 </div>
                 <h2 className="mt-3 text-lg font-semibold tracking-tight">{o.name}</h2>
-                <div className="mt-1 text-2xl font-semibold tnum">{money(o.price)}</div>
+                <div className="mt-1 text-2xl font-semibold tnum">{priceWithInterval(o.price, o.interval)}</div>
                 {offeringTerms(o) && <div className="mt-1 text-sm text-muted">{offeringTerms(o)}</div>}
                 {o.description && <p className="mt-3 text-sm leading-relaxed text-muted">{o.description}</p>}
                 <div className="mt-auto pt-5">
                   <Button className="w-full" variant={o.kind === "intro" ? "accent" : "primary"} busy={pending === o.id} disabled={pending !== null} onClick={() => buy(o.id)}>
-                    Buy
+                    {o.interval ? "Join" : "Buy"}
                   </Button>
+                  {o.paymentPlan && (
+                    <Button variant="ghost" className="mt-2 w-full" busy={pending === `${o.id}:plan`} disabled={pending !== null} onClick={() => buy(o.id, true)}>
+                      Or {planTerms(o.paymentPlan)}
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}

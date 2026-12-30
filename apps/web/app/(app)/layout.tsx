@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session";
 
 /** Signed-in area: waits for the session, sends signed-out visitors to sign in. */
 export default function AppLayout({ children }: { children: ReactNode }) {
-  const { status, error, me, retry, signOut } = useSession();
+  const { status, error, linkError, me, retry, signOut } = useSession();
   const router = useRouter();
 
   useEffect(() => {
@@ -32,11 +32,17 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
   }
   if (status !== "ready") return <Loading />;
-  // The API withholds the client profile from an unverified email that matches an existing client.
-  const mustVerify = me?.role === "client" && !me.client && Boolean(me.email) && firebaseAuth().currentUser?.emailVerified === false;
+  const mustVerify = me?.role === "client" && me.clientLink.status === "verify_email";
+  const waiting = me?.role === "client" && (me.clientLink.status === "needs_help" || me.clientLink.status === "unlinked");
   return (
     <Shell>
-      <Suspense fallback={<Loading />}>{mustVerify ? <VerifyEmail email={me.email!} /> : children}</Suspense>
+      {(linkError || waiting) && (
+        <div className="mb-6 space-y-2">
+          <Notice>{linkError}</Notice>
+          {waiting && <Notice tone="info">{me.clientLink.message}</Notice>}
+        </div>
+      )}
+      <Suspense fallback={<Loading />}>{mustVerify ? <VerifyEmail email={me.email ?? "your email"} /> : children}</Suspense>
     </Shell>
   );
 }

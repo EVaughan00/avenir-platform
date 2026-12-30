@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge, Empty, Loading, Notice, PageHeader } from "@/components/ui";
+import { Badge, Empty, LinkButton, Loading, Notice, PageHeader } from "@/components/ui";
 import { errorText, useQuery } from "@/lib/api";
 import { fullName } from "@/lib/format";
-import type { Client } from "@/lib/types";
+import { useSession } from "@/lib/session";
+import type { AccountToLink, Client } from "@/lib/types";
 
 /** RepFlow searches clients by at least this many characters and has no route that lists them all. */
 const MIN_SEARCH = 2;
@@ -20,12 +21,23 @@ export default function ClientsPage() {
     return () => clearTimeout(t);
   }, [q]);
 
+  const canLink = useSession().me?.areas.includes("messages");
+  const waiting = useQuery<{ accounts: AccountToLink[] }>(canLink ? "/v1/admin/accounts" : null).data?.accounts.length ?? 0;
   const searching = search.length >= MIN_SEARCH;
   const { data, error, loading } = useQuery<{ clients: Client[] }>(searching ? `/v1/admin/clients?q=${encodeURIComponent(search)}` : null);
 
   return (
     <div>
-      <PageHeader title="Clients" />
+      <PageHeader
+        title="Clients"
+        action={
+          waiting > 0 && (
+            <LinkButton href="/admin/accounts" variant="accent" size="sm">
+              {waiting === 1 ? "1 account to connect" : `${waiting} accounts to connect`}
+            </LinkButton>
+          )
+        }
+      />
       <input className="field mb-5 max-w-md" type="search" placeholder="Search by name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search clients" />
       {!searching ? (
         <Empty>Search by name, email or phone. Type at least {MIN_SEARCH} characters.</Empty>

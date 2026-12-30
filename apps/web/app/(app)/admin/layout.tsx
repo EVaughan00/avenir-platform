@@ -6,6 +6,6 @@ import { useSession } from "@/lib/session";
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { me } = useSession();
-  if (me?.role !== "admin") return <Notice tone="info">This area is for staff.</Notice>;
+  if (!me?.areas.length) return <Notice tone="info">This area is for staff.</Notice>;
   return children;
 }

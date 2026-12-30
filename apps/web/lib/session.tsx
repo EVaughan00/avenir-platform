@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, errorText } from "@/lib/api";
 import { firebaseConfigured } from "@/lib/env";
 import { firebaseAuth } from "@/lib/firebase";
+import { takeLinkCode } from "@/lib/link-code";
 import type { Business, Me } from "@/lib/types";
 
 type SessionState = {
@@ -12,9 +13,15 @@ type SessionState = {
   me: Me | null;
   business: Business | null;
   error: string | null;
+  /** Why the personal link the person signed in with could not be used. */
+  linkError: string | null;
   /** Creates an email account and sets its display name before the API first sees it. */
   signUp: (name: string, email: string, password: string) => Promise<void>;
-  refreshMe: () => Promise<void>;
+  refreshMe: () => Promise<Me>;
+  /** Connects the account to whoever a personal link names. */
+  redeemLink: (code: string) => Promise<void>;
+  /** Shows the account as a route just returned it. */
+  updateMe: (me: Me) => void;
   retry: () => void;
   signOut: () => Promise<void>;
 };
@@ -26,6 +33,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [business, setBusiness] = useState<Business | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
   // Counts auth changes so a load that finishes after a sign-out or account switch is ignored.
   const seq = useRef(0);
   // True while signUp sets the display name, so the first /v1/me call carries it.
@@ -40,6 +48,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     setStatus("loading");
     try {
+      // A personal link goes first: GET /v1/me would give a new account a client record of its own.
+      const code = takeLinkCode();
+      let problem: string | null = null;
+      if (code) await api("/v1/me/link", { method: "POST", body: { code } }).catch((err: unknown) => (problem = errorText(err)));
+      if (current === seq.current) setLinkError(problem);
       // GET /v1/me links the account to a RepFlow client on first call.
       const [m, b] = await Promise.all([api<Me>("/v1/me"), api<Business>("/v1/business").catch((error: unknown) => ({ error }))]);
       if (current !== seq.current) return;
@@ -81,13 +94,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshMe = useCallback(async () => {
-    setMe(await api<Me>("/v1/me"));
+    const next = await api<Me>("/v1/me");
+    setMe(next);
+    return next;
+  }, []);
+
+  const redeemLink = useCallback(async (code: string) => {
+    setMe(await api<Me>("/v1/me/link", { method: "POST", body: { code } }));
+    setLinkError(null);
   }, []);
 
   const retry = useCallback(() => void load(firebaseAuth().currentUser), [load]);
   const signOut = useCallback(() => firebaseSignOut(firebaseAuth()), []);
 
-  const value = useMemo(() => ({ status, me, business, error, signUp, refreshMe, retry, signOut }), [status, me, business, error, signUp, refreshMe, retry, signOut]);
+  const value = useMemo(() => ({ status, me, business, error, linkError, signUp, refreshMe, redeemLink, updateMe: setMe, retry, signOut }), [status, me, business, error, linkError, signUp, refreshMe, redeemLink, retry, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

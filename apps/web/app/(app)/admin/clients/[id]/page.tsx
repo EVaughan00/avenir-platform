@@ -3,21 +3,23 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { InviteButton } from "@/components/invite";
 import { Badge, Button, Empty, Loading, Notice, PageHeader, Section } from "@/components/ui";
 import { api, errorText, useQuery } from "@/lib/api";
 import { day, fullName, shortDate, timeRange } from "@/lib/format";
-import { useTimezone } from "@/lib/session";
-import type { Booking, Client } from "@/lib/types";
+import { useSession, useTimezone } from "@/lib/session";
+import type { Account, Booking, Client } from "@/lib/types";
 
 export default function ClientDetailPage() {
   // useParams returns the segment still URL-encoded.
   const id = decodeURIComponent(useParams<{ id: string }>().id);
   const timeZone = useTimezone();
-  const { data, error, loading } = useQuery<{ client: Client; bookings: Booking[] }>(`/v1/admin/clients/${encodeURIComponent(id)}`);
+  const canMessage = useSession().me?.areas.includes("messages");
+  const { data, error, loading, refetch } = useQuery<{ client: Client; bookings: Booking[]; account: Account | null }>(`/v1/admin/clients/${encodeURIComponent(id)}`);
 
   if (error) return <Notice>{errorText(error)}</Notice>;
   if (loading || !data) return <Loading />;
-  const { client, bookings } = data;
+  const { client, bookings, account } = data;
 
   return (
     <div>
@@ -34,8 +36,8 @@ export default function ClientDetailPage() {
               <Empty>No active packages.</Empty>
             ) : (
               <ul className="card divide-y divide-line">
-                {client.packages.map((p, i) => (
-                  <li key={`${p.offeringId}-${i}`} className="flex items-center justify-between gap-4 px-5 py-3.5">
+                {client.packages.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
                     <span className="font-medium">{p.name}</span>
                     <span className="text-sm text-muted tnum">
                       {p.remainingSessions == null ? "Unlimited" : `${p.remainingSessions} left`}
@@ -64,8 +66,55 @@ export default function ClientDetailPage() {
             )}
           </Section>
         </div>
-        <Section title="Send a text">{client.phone ? <SmsForm clientId={client.id} /> : <Empty>No phone number on file.</Empty>}</Section>
+        {canMessage && (
+          <div className="space-y-10">
+            <Section title="App account">
+              <AppAccount client={client} account={account} onChange={refetch} />
+            </Section>
+            <Section title="Send a text">{client.phone ? <SmsForm clientId={client.id} /> : <Empty>No phone number on file.</Empty>}</Section>
+          </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+function AppAccount({ client, account, onChange }: { client: Client; account: Account | null; onChange: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function disconnect() {
+    if (!confirm(`Disconnect ${account!.email ?? "this account"} from ${fullName(client)}? They lose access to these bookings and packages in the app.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/v1/admin/accounts/${encodeURIComponent(account!.uid)}/client`, { method: "DELETE" });
+      await onChange();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card space-y-3 p-5">
+      {account ? (
+        <>
+          <p className="text-sm">
+            Connected to <span className="font-medium">{account.email ?? account.displayName ?? "an account"}</span>.
+          </p>
+          <Button variant="secondary" size="sm" onClick={disconnect} busy={busy}>
+            Disconnect
+          </Button>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-muted">Not connected yet. Signing up with {client.email ?? "their email on file"} connects them. If they use another email, send them a personal link.</p>
+          <InviteButton path={`/v1/admin/clients/${encodeURIComponent(client.id)}/invite`} name={fullName(client)} />
+        </>
+      )}
+      <Notice>{error}</Notice>
     </div>
   );
 }
