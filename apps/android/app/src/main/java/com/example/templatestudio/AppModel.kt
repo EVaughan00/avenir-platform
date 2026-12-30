@@ -12,8 +12,14 @@ class AppModel {
     val auth = AuthService()
     val api = Api(token = auth::idToken)
 
-    /** Set when the browser returns from a paid checkout; the tabs open a fresh Account and clear it. */
-    var checkoutPaid by mutableStateOf(false)
+    /** Set when the browser returns from a paid checkout or the card page; the tabs open a fresh Account and clear it. */
+    var showAccount by mutableStateOf(false)
+
+    /** The last checkout opened. RepFlow grants its package under the same id. */
+    var checkoutId: String? = null
+
+    /** The package a finished checkout paid for, until Account has seen it. */
+    var awaitedPackage: String? = null
 }
 
 val LocalApp = staticCompositionLocalOf<AppModel> { error("No AppModel") }

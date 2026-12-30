@@ -39,12 +39,14 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** The checkout return link (`AppConfig.CHECKOUT_RETURN_URL`). Bringing the activity forward closes the Custom Tab. */
+    /** The return links in `AppConfig`, from checkout and the card page. Bringing the activity forward closes the Custom Tab. */
     private fun handle(intent: Intent) {
         val uri = intent.data ?: return
-        if (uri.toString().startsWith(AppConfig.CHECKOUT_RETURN_URL) && uri.getQueryParameter("checkout") == "success") {
-            (application as StudioApplication).model?.checkoutPaid = true
-        }
+        val model = (application as StudioApplication).model ?: return
+        if (!uri.toString().startsWith(AppConfig.CHECKOUT_RETURN_URL)) return
+        val paid = uri.getQueryParameter("checkout") == "success"
+        if (paid) model.awaitedPackage = model.checkoutId
+        if (paid || uri.getQueryParameter("card") != null) model.showAccount = true
     }
 
     /** Debug builds reach the local stack on the host Mac, a private address Android 17 gates. */

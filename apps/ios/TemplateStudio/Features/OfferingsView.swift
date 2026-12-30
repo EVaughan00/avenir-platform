@@ -11,7 +11,9 @@ struct OfferingsView: View {
     @State private var loaded = false
     @State private var busyID: String?
     @State private var error: String?
-    @State private var completed = false
+    @State private var purchase: Purchase?
+
+    private enum Purchase { case ready, confirming }
 
     var body: some View {
         NavigationStack {
@@ -28,10 +30,10 @@ struct OfferingsView: View {
             .task { await load() }
             .refreshable { await load() }
             .errorAlert($error)
-            .alert("Thanks for your purchase", isPresented: $completed) {
+            .alert("Thanks for your purchase", isPresented: Binding(get: { purchase != nil }, set: { if !$0 { purchase = nil } }), presenting: purchase) { _ in
                 Button("OK", role: .cancel) {}
-            } message: {
-                Text("It shows in Account once the payment is confirmed.")
+            } message: { purchase in
+                Text(purchase == .ready ? "Your package is ready to use." : "It shows in Account once the payment is confirmed.")
             }
         }
     }
@@ -41,7 +43,7 @@ struct OfferingsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(offering.name).font(.headline)
                 Spacer()
-                Text(offering.price.formatted).font(.headline).foregroundStyle(Brand.accent)
+                Text(offering.priceLabel).font(.headline).foregroundStyle(Brand.accent)
             }
             Text(details(offering)).font(.caption).foregroundStyle(Brand.muted)
             if let description = offering.description {
@@ -51,20 +53,27 @@ struct OfferingsView: View {
                 Task { await buy(offering) }
             } label: {
                 Group {
-                    if busyID == offering.id { ProgressView() } else { Text("Buy") }
+                    if busyID == offering.id { ProgressView() } else { Text(offering.interval == nil ? "Buy" : "Join") }
                 }
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .disabled(busyID != nil)
             .padding(.top, 4)
+            if let plan = offering.paymentPlan {
+                Button("Or \(plan.terms)") { Task { await buy(offering, installments: true) } }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity)
+                    .disabled(busyID != nil)
+            }
         }
         .padding(.vertical, 4)
     }
 
     private func details(_ offering: Offering) -> String {
         var parts = [offering.kindLabel]
-        if let sessions = offering.sessions { parts.append(sessions == 1 ? "1 session" : "\(sessions) sessions") }
+        if let sessions = offering.sessions { parts.append((sessions == 1 ? "1 session" : "\(sessions) sessions") + (offering.interval.map { " a \($0)" } ?? "")) }
         if let days = offering.durationDays { parts.append("valid \(days) days") }
         return parts.joined(separator: " · ")
     }
@@ -80,13 +89,15 @@ struct OfferingsView: View {
         loaded = true
     }
 
-    private func buy(_ offering: Offering) async {
+    private func buy(_ offering: Offering, installments: Bool = false) async {
         busyID = offering.id
         defer { busyID = nil }
         do {
-            let page = try await model.api.checkout(offeringId: offering.id, returnUrl: AppConfiguration.checkoutReturnURL)
+            let checkout = try await model.api.checkout(
+                offeringId: offering.id, installments: installments, returnUrl: AppConfiguration.checkoutReturnURL
+            )
             let returned = try await webAuthenticationSession.authenticate(
-                using: page,
+                using: checkout.url,
                 callback: .customScheme(AppConfiguration.callbackScheme),
                 preferredBrowserSession: .ephemeral,
                 additionalHeaderFields: [:]
@@ -94,8 +105,9 @@ struct OfferingsView: View {
             let outcome = URLComponents(url: returned, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "checkout" }?.value
             guard outcome == "success" else { return }
-            completed = true
-            try? await model.refreshMe()
+            purchase = try await model.waitForPackage(id: checkout.checkoutId) ? .ready : .confirming
+        } catch is CancellationError {
+            return
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
         } catch {

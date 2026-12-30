@@ -43,9 +43,23 @@ final class APIClient {
         try await send("DELETE", "v1/bookings/\(id)")
     }
 
-    func checkout(offeringId: String, returnUrl: String) async throws -> URL {
-        let response: CheckoutResponse = try decode(try await send("POST", "v1/checkout", body: ["offeringId": offeringId, "returnUrl": returnUrl]))
-        return response.url
+    func checkout(offeringId: String, installments: Bool, returnUrl: String) async throws -> Checkout {
+        struct Body: Encodable { let offeringId: String; let installments: Bool; let returnUrl: String }
+        return try decode(try await send("POST", "v1/checkout", body: Body(offeringId: offeringId, installments: installments, returnUrl: returnUrl)))
+    }
+
+    /// Cancels a membership at the end of its paid period, or keeps it.
+    func setRenews(packageId: String, _ renews: Bool) async throws -> Me {
+        try decode(try await send("PATCH", "v1/me/packages/\(packageId)", body: ["renews": renews]))
+    }
+
+    /// The provider's page for changing the card.
+    func paymentPortal(returnUrl: String) async throws -> URL {
+        (try decode(try await send("POST", "v1/me/payment-portal", body: ["returnUrl": returnUrl])) as PaymentPortalResponse).url
+    }
+
+    func deleteAccount() async throws {
+        try await send("DELETE", "v1/me")
     }
 
     private func get<T: Decodable>(_ path: String) async throws -> T {
@@ -53,7 +67,7 @@ final class APIClient {
     }
 
     @discardableResult
-    private func send(_ method: String, _ path: String, body: [String: String]? = nil) async throws -> Data {
+    private func send(_ method: String, _ path: String, body: (any Encodable)? = nil) async throws -> Data {
         var request = URLRequest(url: baseURL.appending(path: path), timeoutInterval: 30)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")

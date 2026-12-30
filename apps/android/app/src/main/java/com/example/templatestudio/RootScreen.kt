@@ -56,11 +56,11 @@ private fun Home() {
     val app = LocalApp.current
     var tab by rememberSaveable { mutableStateOf(Tab.Schedule) }
     val snackbar = remember { SnackbarHostState() }
-    // A fresh Account after a paid checkout, so `/v1/me` shows the new package.
+    // A fresh Account after a paid checkout or the card page, so `/v1/me` is loaded again.
     var accountKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(app.checkoutPaid) {
-        if (app.checkoutPaid) {
-            app.checkoutPaid = false
+    LaunchedEffect(app.showAccount) {
+        if (app.showAccount) {
+            app.showAccount = false
             tab = Tab.Account
             accountKey++
         }
