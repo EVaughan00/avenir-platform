@@ -12,9 +12,9 @@ npm run dev:api                            # http://localhost:8810
 npm run seed                               # demo accounts and blog posts (needs the emulators and the mock)
 ```
 
-The seed creates `admin@template.test` (admin) and `client@template.test` (linked to the mock's client Jordan Rivera, who holds a class pack and a coaching session), both with password `template-123`. Rerunning it is safe. It also creates the posts in `seed/blog` that the blog does not have yet and publishes the first two. The mock resets its data when it restarts; rerun the seed afterwards.
+The seed creates these accounts with password `template-123` and links them as a first sign-in does: `admin@template.test` (admin, Owner), `maya@template.test` (Manager), `sam@template.test` (the custom role Assistant Coach) and `client@template.test` (the mock's client Jordan Rivera, who holds a class pack and a coaching session). Rerunning it is safe. It also creates the posts in `seed/blog` that the blog does not have yet and publishes the first two. The mock resets its data when it restarts; rerun the seed afterwards.
 
-`npm run admin:grant -- --email someone@example.com [--revoke]` sets or removes the `role: "admin"` custom claim. The person's apps see it after their ID token refreshes.
+`npm run admin:grant -- --email someone@example.com [--revoke]` sets or removes the `role: "admin"` custom claim, which opens every part of the staff area and keeps the blog open when RepFlow is down. Other staff need no claim: their RepFlow role decides. The person's apps see it after their ID token refreshes.
 
 `npm run blog:load -- [--project <firebase project id>] [--dry-run]` converts the Markdown posts in `seed/blog` to HTML, creates them as drafts and skips slugs the blog already has. It never publishes. Without `--project` it writes to the Firestore emulator. With one, it signs in with `FIREBASE_SERVICE_ACCOUNT`, or with Google application default credentials (`gcloud auth application-default login`) when that is unset.
 
@@ -40,19 +40,19 @@ npm test -w @template/api                  # runs against the RepFlow mock in-pr
 | `REPFLOW_LEAD_KEY` | `rfl_local_dev` | A RepFlow lead webhook key (`rfl_`). |
 | `LEAD_INTAKE_SECRET` | `local-dev-lead-intake-secret` | Shared with the marketing site; `POST /v1/leads` requires it as `X-Lead-Secret`. At least 24 characters. |
 | `PUBLIC_API_URL` | `http://localhost:8810` | This API's public base URL. Checkout from a mobile app returns through `/v1/checkout/return` here. |
-| `WEB_BASE_URL` | `http://localhost:3410` | Where checkout returns when the app passes no `returnUrl`. |
+| `WEB_BASE_URL` | `http://localhost:3410` | Where checkout returns when the app passes no `returnUrl`, and where personal links open (`/link`). |
 | `CORS_ORIGINS` | `http://localhost:3410,http://localhost:3411` | Comma-separated browser origins (web app, site). An http(s) checkout `returnUrl` must be on one of these or on `WEB_BASE_URL`. |
 | `APP_URL_SCHEMES` | `com.example.templatestudio` (all environments) | Comma-separated custom URL schemes of the mobile apps. A checkout `returnUrl` with any other non-http(s) scheme is refused. |
 
 The four `REPFLOW_` defaults point at the mock and apply only when `REPFLOW_URL` is unset, so a local API pointed at a real RepFlow never sends it the mock's keys. In prod, `REPFLOW_URL`, `PUBLIC_API_URL` and `WEB_BASE_URL` must be https. The API checks all of this when it starts and refuses to boot on a problem, naming the variable.
 
-`npm run business:create` writes `REPFLOW_URL`, `REPFLOW_LOCATION` and `REPFLOW_LEAD_KEY` for a real studio and prints how to mint the server key.
+`npm run repflow:connect` gets the four `REPFLOW_` values for a real studio.
 
 The API holds no payment keys. Each studio connects its payment processor in RepFlow, and `POST /v1/checkout` asks RepFlow for the hosted checkout page.
 
 ### Running without a server key
 
-RepFlow server keys need RepFlow PR #19. Until a RepFlow has them, deploy without `REPFLOW_APP_KEY`. The API boots and serves `GET /v1/health`, `POST /v1/leads`, `GET /v1/checkout/return` and the blog; every route that needs RepFlow's booking API, `GET /v1/me` for clients included, answers `503` with code `unavailable` and a message naming `REPFLOW_APP_KEY`. A `REPFLOW_APP_KEY` that is set must still start with `rfk_`.
+The API can be deployed before it is connected, without `REPFLOW_APP_KEY`. It boots and serves `GET /v1/health`, `POST /v1/leads`, `GET /v1/checkout/return` and the blog; every route that needs RepFlow's booking API, `GET /v1/me` for clients included, answers `503` with code `unavailable` and a message naming `REPFLOW_APP_KEY`. A `REPFLOW_APP_KEY` that is set must still start with `rfk_`.
 
 ## Layout
 
@@ -60,12 +60,13 @@ RepFlow server keys need RepFlow PR #19. Until a RepFlow has them, deploy withou
 |---|---|
 | `src/create-app.ts` | Routing, CORS and error handling. `src/index.ts` is the Vercel entry, `src/local-server.ts` the local one. |
 | `src/config/env.ts` | Environment, validated with zod. |
-| `src/middleware/auth.ts` | Firebase ID token verification and the admin guard. |
-| `src/accounts.ts` | Links a Firebase account to its RepFlow client (`users/{uid}.repflowClientId`). |
+| `src/middleware/auth.ts` | Firebase ID token verification and the guard for each staff area. |
+| `src/staff-access.ts` | Which RepFlow permissions open each area. |
+| `src/accounts.ts`, `account-store.ts` | Links Firebase accounts to RepFlow clients and staff, personal links, closing an account; and `users/{uid}`. |
 | `src/posts.ts` | The blog's posts in Firestore: slugs, drafts and publishing. `src/lib/html.ts` sanitizes their HTML. |
 | `src/repflow/client.ts` | The RepFlow client: booking API calls, server sessions and the access token cache (`tokens.ts`). |
 | `src/repflow/map.ts`, `session-id.ts`, `errors.ts` | RepFlow shapes to API types, the opaque session ids, RepFlow error codes to API errors. |
-| `src/routes/` | Public, signed-in, admin and dev routes. |
+| `src/routes/` | Public, signed-in, staff and dev routes. |
 
 ## Deploy
 
@@ -79,7 +80,7 @@ Create a Vercel project with root directory `apps/api` (framework preset: Hono).
 | `REPFLOW_LOCATION` | The studio's location slug or id |
 | `REPFLOW_LEAD_KEY` | The location's `rfl_` lead webhook key |
 | `LEAD_INTAKE_SECRET` | Random, at least 24 characters; the same value as the site's |
-| `REPFLOW_APP_KEY` | The `rfk_` server key, once RepFlow has server keys (until then, leave it unset) |
+| `REPFLOW_APP_KEY` | The `rfk_` server key. Its app needs the scopes in `docs/repflow.md` |
 | `PUBLIC_API_URL` | This API's https URL |
 | `WEB_BASE_URL` | The web app's https URL |
 | `CORS_ORIGINS` | The web app's and marketing site's origins, comma-separated |

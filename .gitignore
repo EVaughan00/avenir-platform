@@ -15,6 +15,7 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 .emulator-data/
+.repflow-connection.json
 
 # iOS
 apps/ios/**/xcuserdata/

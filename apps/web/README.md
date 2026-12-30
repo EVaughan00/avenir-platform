@@ -2,8 +2,10 @@
 
 The signed-in web app for clients and studio staff. Next.js (app router) and Tailwind, talking only to the API (`docs/api.md`). Sign-in is Firebase Auth: Google, Apple, and email and password.
 
-- **Clients** see upcoming bookings and active packages (Home), book and cancel sessions (Schedule), and buy offerings through the API's hosted checkout (Offerings).
-- **Admins** (Firebase custom claim `role: admin`) see the client list with search, a client's packages and bookings with a Send SMS form, and the weekly roster. **Blog** lists the site's posts and edits them in a rich-text editor: save a draft, publish, unpublish and delete. Saving a published post updates the live page.
+- **Clients** see upcoming bookings, their membership and packages (Home), book and cancel sessions (Schedule), and buy or join offerings, at once or in installments, through the API's hosted checkout (Offerings). They can cancel or keep a membership, change its card, and delete their account (Account).
+- **Staff** see the areas their RepFlow role opens, and admins (Firebase custom claim `role: admin`) see all of them. **Clients** has search, and a client's packages, bookings, texts and connected account. **Accounts** lists accounts waiting for staff to choose their client. **Roster** is the week's sessions. **Packages** creates, edits and archives packages in RepFlow. **Team** shows each person's role, what it opens and the account they sign in with. **Blog** lists the site's posts and edits them in a rich-text editor: save a draft, publish, unpublish and delete. Saving a published post updates the live page.
+
+`/link` is where personal links open. It connects the account that signs in there to the client or staff member the link was made for.
 
 The brand name and colors come from `brand.config.json` at the repo root. `lib/brand.ts` turns the colors into CSS variables on `<html>`, and `app/globals.css` maps them to Tailwind colors (`bg-primary`, `text-accent` and so on). Dates and times show in the studio's timezone from `GET /v1/business`.
 
@@ -36,19 +38,20 @@ Or only this app: `npm run dev -w @template/web`, then open http://localhost:341
 
 Seeded logins (password `template-123`):
 
-- `admin@template.test`: admin area
+- `admin@template.test`: every staff area
+- `maya@template.test` (Manager) and `sam@template.test` (Assistant Coach): the areas of their role
 - `client@template.test`: client area
 
 The Auth emulator fakes Google and Apple: the popup lets you pick or create a test account.
 
-Email sign-up sends a verification email. An unverified account whose email matches an existing studio client sees a "Verify your email" screen until it is verified. The emulator sends no email: it prints the verification link in its log and in the Emulator UI (Authentication tab).
+Email sign-up sends a verification email. An unverified account sees a "Verify your email" screen until it is verified, or until it opens a personal link. The emulator sends no email: it prints the verification link in its log and in the Emulator UI (Authentication tab).
 
 ## Checks
 
 ```sh
 npm run typecheck -w @template/web
 npm run lint -w @template/web
-npm test -w @template/web        # the editor round-trip of post HTML
+npm test -w @template/web        # the editor round-trip of post HTML, the package form
 npm run build -w @template/web
 ```
 
