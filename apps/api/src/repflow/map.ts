@@ -1,6 +1,6 @@
-import type { Attendee, Booking, Client, ClientPackage, Offering, OfferingKind, Session } from "../types.js";
+import type { Attendee, Booking, Client, ClientPackage, Membership, Offering, OfferingKind, Session } from "../types.js";
 import { classSessionId, slotSessionId } from "./session-id.js";
-import type { RfBooking, RfClientDetail, RfOffering, RfPackage, RfRoster, RfSession, RfSlot } from "./wire.js";
+import type { RfBooking, RfClientDetail, RfEntitlement, RfOffering, RfPackage, RfRoster, RfSession, RfSlot } from "./wire.js";
 
 const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
 
@@ -32,8 +32,8 @@ export function zonedIso(utc: string, tz: string): string {
   return `${wall}${offset < 0 ? "-" : "+"}${pad(abs / 60)}:${pad(abs % 60)}`;
 }
 
-/** A package the apps can sell: one-time with a price. RepFlow's checkout refuses recurring packages. */
-export const isBuyable = (p: RfPackage): p is RfPackage & { price_cents: number } => p.kind === "one_time" && typeof p.price_cents === "number";
+/** A package the apps can sell: one with a price they may show. */
+export const isBuyable = (p: RfPackage): p is RfPackage & { price_cents: number } => typeof p.price_cents === "number";
 
 /** Packages of at most this many days with a credit limit read as an intro offer. */
 const INTRO_MAX_DAYS = 14;
@@ -57,6 +57,8 @@ export const toOffering = (p: RfPackage & { price_cents: number }, appointmentOf
   kind: offeringKind(p, appointmentOfferingIds),
   description: p.description || null,
   price: { amount: p.price_cents, currency: p.currency ?? "usd" },
+  interval: p.kind === "recurring" ? (p.recurring_interval ?? "month") : null,
+  paymentPlan: p.payment_plan ? { installments: p.payment_plan.installments, amount: { amount: p.payment_plan.amount_cents, currency: p.currency ?? "usd" } } : null,
   sessions: p.session_credits,
   durationDays: p.validity_days,
 });
@@ -143,10 +145,13 @@ export function toClient(detail: RfClientDetail, catalog: Catalog, now = Date.no
     return entitlementKind === "recurring" ? "membership" : "class_pack";
   };
   const packages: ClientPackage[] = active.map((e) => ({
+    id: e.id,
     offeringId: e.package_id,
     name: e.package_name,
     remainingSessions: e.credits_remaining,
     expiresAt: e.ends_at === null ? null : zonedIso(e.ends_at, catalog.timezone),
+    renews: e.kind === "recurring" && isBilling(e) ? !e.plan_cancel_at_period_end : null,
+    renewsAt: isBilling(e) && e.plan_period_end ? zonedIso(e.plan_period_end, catalog.timezone) : null,
   }));
   const c = detail.client;
   return {
@@ -157,7 +162,17 @@ export function toClient(detail: RfClientDetail, catalog: Catalog, now = Date.no
     phone: c.phone || null,
     status: clientStatus(c, active.map((e) => kindOf(e.package_id, e.kind))),
     packages,
+    membership: toMembership(detail),
   };
+}
+
+/** Whether the client is still being charged for it, as a membership or in installments. */
+export const isBilling = (e: RfEntitlement) => e.plan_status === "active" || e.plan_status === "past_due";
+
+/** RepFlow's own words for what the client holds, without its notes for staff. */
+function toMembership({ membership: m, entitlements }: RfClientDetail): Membership | null {
+  if (!m || m.state === "none") return null;
+  return { state: m.state, name: m.plan, label: m.label, detail: m.detail, action: m.action, cardOnFile: entitlements.some(isBilling) };
 }
 
 const SEATED = new Set(["booked", "checked_in", "no_show"]);

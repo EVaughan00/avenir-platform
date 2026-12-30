@@ -1,7 +1,8 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { html } from "hono/html";
 import { loadSeed, type Seed } from "./seed.js";
-import { normalizePhone, RepFlowError, Store, type Client } from "./store.js";
+import { appConnections } from "./app-connections.js";
+import { normalizePhone, RepFlowError, Store, type Client, type PackageInput } from "./store.js";
 import { daysBetween, iso, isDate } from "./time.js";
 
 /** FastAPI's request-validation failure: 422 `{ detail: [{ loc, msg, type }] }`, with no `error` envelope. */
@@ -44,6 +45,38 @@ function dateRange(c: Context, maxDays: number) {
   const days = daysBetween(start, end);
   if (days < 0 || days > maxDays) throw new RepFlowError("INVALID_STATE", `end must be on or after start and within ${maxDays} days`);
   return { start, end };
+}
+
+/** The fields a server key may write on a package, and what each holds. */
+const PACKAGE_FIELDS: Record<string, (v: unknown) => boolean> = {
+  name: (v) => typeof v === "string" && v.length >= 1 && v.length <= 120,
+  description: (v) => typeof v === "string" && v.length <= 4000,
+  session_credits: (v) => v === null || (Number.isInteger(v) && (v as number) >= 1),
+  validity_days: (v) => v === null || (Number.isInteger(v) && (v as number) >= 1),
+  recurring_interval: (v) => v === null || v === "week" || v === "month" || v === "year",
+  grants_all: (v) => typeof v === "boolean",
+  grants_offering_ids: (v) => Array.isArray(v) && v.every((x) => typeof x === "string"),
+  price_cents: (v) => v === null || (Number.isInteger(v) && (v as number) >= 1),
+  currency: (v) => typeof v === "string" && /^[a-z]{3}$/.test(v),
+  payment_plan: (v) => {
+    if (v === null) return true;
+    const { installments: n, amount_cents: amount } = (v ?? {}) as Record<string, unknown>;
+    return Number.isInteger(n) && (n as number) >= 2 && (n as number) <= 24 && Number.isInteger(amount) && (amount as number) >= 1;
+  },
+  audience: (v) => v === "individual" || v === "group",
+  listed: (v) => typeof v === "boolean",
+  show_price: (v) => typeof v === "boolean",
+  active: (v) => typeof v === "boolean",
+  external_reference: (v) => v === null || typeof v === "string",
+  category_id: (v) => v === null || typeof v === "string",
+};
+
+function packageInput(b: Record<string, unknown>): PackageInput {
+  for (const [field, value] of Object.entries(b)) {
+    if (!PACKAGE_FIELDS[field]) throw new ValidationError(["body", field], "Extra inputs are not permitted");
+    if (!PACKAGE_FIELDS[field](value)) throw new ValidationError(["body", field], `Input is not a valid ${field}`);
+  }
+  return b as PackageInput;
 }
 
 type Vars = { Variables: { client: Client } };
@@ -99,7 +132,7 @@ export function createApp(seed: Seed = loadSeed()) {
     ),
   );
 
-  api.get("/packages", (c) => c.json(store.packages));
+  api.get("/packages", (c) => c.json(store.packages.filter((p) => p.active && p.listed).map((p) => store.publicPackage(p))));
 
   api.get("/sessions", (c) => {
     const { start, end } = dateRange(c, 31);
@@ -121,6 +154,8 @@ export function createApp(seed: Seed = loadSeed()) {
 
   api.post("/auth/server-session", async (c) => {
     const b = await jsonBody(c);
+    const clientId = str(b.client_id);
+    if (clientId) return c.json(store.issueTokens(store.client(clientId), false));
     const email = required(b, "email").toLowerCase();
     if (!EMAIL.test(email)) throw new ValidationError(["body", "email"], "value is not a valid email address");
     return c.json(store.serverSession({ email, first_name: str(b.first_name), last_name: str(b.last_name), phone: str(b.phone) }));
@@ -165,12 +200,92 @@ export function createApp(seed: Seed = loadSeed()) {
       if (!URL_PATTERN.test(v)) throw new ValidationError(["body", f], "String should match pattern '^https?://'");
       return v;
     });
+    const installments = b.pay_in_installments === true;
+    const { id } = store.checkout(c.get("client").client_id, packageId, { success_url: urls[0]!, cancel_url: urls[1]!, pay_in_installments: installments });
     const pkg = store.package(packageId);
-    if (pkg.price_cents === null || pkg.kind !== "one_time") throw new RepFlowError("INVALID_INPUT", "This package cannot be bought in the app");
-    if (!store.location.payments_connected) throw new RepFlowError("PAYMENTS_NOT_CONFIGURED", "Online payments are not set up for this location");
-    const id = `cs_test_${crypto.randomUUID().replaceAll("-", "")}`;
-    store.checkouts.set(id, { id, client_id: c.get("client").client_id, package_id: pkg.id, success_url: urls[0]!, cancel_url: urls[1]!, paid: false });
-    return c.json({ checkout_id: id, url: `${new URL(c.req.url).origin}/checkout/${id}` });
+    const amount = installments ? pkg.payment_plan!.amount_cents : pkg.price_cents;
+    return c.json({ checkout_id: id, url: `${new URL(c.req.url).origin}/checkout/${id}`, amount_cents: amount, incentive_id: null });
+  });
+
+  api.post("/me/payment-portal", me, async (c) => {
+    const returnUrl = required(await jsonBody(c), "return_url");
+    if (!URL_PATTERN.test(returnUrl)) throw new ValidationError(["body", "return_url"], "String should match pattern '^https?://'");
+    const paying = store.clientEntitlements(c.get("client").client_id).some((e) => e.plan_status !== null);
+    if (!paying) throw new RepFlowError("INVALID_INPUT", "There is no payment plan or membership to manage");
+    return c.json({ url: `${new URL(c.req.url).origin}/portal?return_url=${encodeURIComponent(returnUrl)}` });
+  });
+
+  // Server-key routes for linking the app's users to clients and staff.
+
+  api.post("/server/links", async (c) => {
+    const b = await jsonBody(c);
+    const person = b.person ?? "client";
+    if (person !== "client" && person !== "staff") throw new ValidationError(["body", "person"], "Input should be 'client' or 'staff'");
+    return c.json(
+      store.link({
+        external_user_id: required(b, "external_user_id"),
+        person,
+        email: str(b.email),
+        phone: str(b.phone),
+        link_code: str(b.link_code),
+        create: b.create === true,
+        first_name: str(b.first_name),
+        last_name: str(b.last_name),
+      }),
+    );
+  });
+
+  api.delete("/server/links/:person/:uid", (c) => {
+    store.links.delete(`${c.req.param("person")}:${c.req.param("uid")}`);
+    return c.body(null, 204);
+  });
+
+  api.post("/server/link-codes", async (c) => {
+    const b = await jsonBody(c);
+    const [clientId, staffId] = [str(b.client_id), str(b.staff_user_id)];
+    if (Boolean(clientId) === Boolean(staffId)) throw new ValidationError(["body"], "Value error, Send client_id or staff_user_id");
+    const actor = c.req.header("x-repflow-staff");
+    store.author(actor, clientId ? "inbox" : actor === staffId ? null : "manage_staff");
+    if (staffId && actor && actor !== staffId) {
+      const mine = store.staffMember(actor).permissions;
+      if (store.staffMember(staffId).permissions.some((p) => !mine.includes(p))) throw new RepFlowError("STAFF_NOT_ALLOWED", "Their role allows more than yours");
+    }
+    return c.json(store.createLinkCode(clientId ? "client" : "staff", (clientId ?? staffId)!), 201);
+  });
+
+  api.get("/server/staff", (c) => c.json(store.staff.map((s) => store.staffView(s)).sort((a, b) => a.first_name!.localeCompare(b.first_name!))));
+
+  api.get("/server/staff/:id", (c) => c.json(store.staffMember(c.req.param("id"))));
+
+  // Server-key routes for editing packages.
+
+  api.get("/server/packages", (c) => c.json(store.packages.map((p) => store.editorPackage(p))));
+
+  api.get("/server/packages/:id", (c) => c.json(store.editorPackage(store.package(c.req.param("id")))));
+
+  api.post("/server/packages", async (c) => {
+    const author = store.author(c.req.header("x-repflow-staff"), "manage_packages");
+    const { kind, ...rest } = await jsonBody(c);
+    if (kind !== "one_time" && kind !== "recurring") throw new ValidationError(["body", "kind"], "Input should be 'one_time' or 'recurring'");
+    const name = required(rest, "name");
+    return c.json(store.editorPackage(store.createPackage({ ...packageInput(rest), name, kind }, author, c.req.header("idempotency-key"))), 201);
+  });
+
+  api.patch("/server/packages/:id", async (c) => {
+    store.author(c.req.header("x-repflow-staff"), "manage_packages");
+    const { expected_updated_at: expected, ...rest } = await jsonBody(c);
+    return c.json(store.editorPackage(store.updatePackage(c.req.param("id"), packageInput(rest), str(expected))));
+  });
+
+  api.patch("/server/clients/:id/entitlements/:entitlementId", async (c) => {
+    const b = await jsonBody(c);
+    if (typeof b.cancel_at_period_end !== "boolean") throw new ValidationError(["body", "cancel_at_period_end"], "Input should be a valid boolean");
+    return c.json(store.entitlementView(store.setCancelAtPeriodEnd(store.client(c.req.param("id")).client_id, c.req.param("entitlementId"), b.cancel_at_period_end)));
+  });
+
+  api.delete("/server/clients/:id", (c) => {
+    store.erase(c.req.param("id"));
+    return c.body(null, 204);
   });
 
   // Server-key routes for the branded app's staff screens.
@@ -188,6 +303,7 @@ export function createApp(seed: Seed = loadSeed()) {
     const now = Date.now();
     return c.json({
       client: store.clientRecord(client),
+      membership: store.membership(client.client_id),
       entitlements: store.clientEntitlements(client.client_id).map((e) => store.entitlementView(e)),
       upcoming_bookings: store
         .clientBookings(client.client_id)
@@ -208,6 +324,7 @@ export function createApp(seed: Seed = loadSeed()) {
 
   api.post("/server/clients/:id/messages", async (c) => {
     const client = store.client(c.req.param("id"));
+    store.author(c.req.header("x-repflow-staff"), "inbox");
     const message = await jsonBody(c);
     if (message.channel !== "sms") throw new ValidationError(["body", "channel"], "Only sms is supported here");
     const text = str(message.body);
@@ -240,20 +357,22 @@ export function createApp(seed: Seed = loadSeed()) {
 
   // --- the payment processor's hosted checkout, as a test page -----------------
 
-  const withSession = (url: string, id: string) => url.replaceAll("{CHECKOUT_SESSION_ID}", id);
+  const withSession = (url: string, id: string) => url.replaceAll("{CHECKOUT_ID}", id);
 
   app.get("/checkout/:id", (c) => {
     const checkout = store.checkouts.get(c.req.param("id"));
     if (!checkout) return c.json({ detail: "Checkout not found" }, 404);
     const pkg = store.package(checkout.package_id);
-    const price = `${((pkg.price_cents ?? 0) / 100).toFixed(2)} ${pkg.currency.toUpperCase()}`;
+    const plan = checkout.pay_in_installments ? pkg.payment_plan : null;
+    const terms = plan ? `, the first of ${plan.installments} monthly payments` : pkg.kind === "recurring" ? ` every ${pkg.recurring_interval}` : "";
+    const price = `${((plan?.amount_cents ?? pkg.price_cents ?? 0) / 100).toFixed(2)} ${pkg.currency.toUpperCase()}`;
     return c.html(html`<!doctype html>
       <html lang="en">
         <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Test checkout</title></head>
         <body style="font-family: system-ui, sans-serif; max-width: 28rem; margin: 3rem auto; padding: 0 1rem">
           <p>${store.location.name} · test payment</p>
           <h1>${pkg.name}</h1>
-          <p>${price}</p>
+          <p>${price}${terms}</p>
           ${checkout.paid
             ? html`<p>Already paid.</p><a href="${withSession(checkout.success_url, checkout.id)}">Continue</a>`
             : html`<form method="post"><button type="submit">Pay ${price}</button></form>
@@ -262,16 +381,29 @@ export function createApp(seed: Seed = loadSeed()) {
       </html>`);
   });
 
-  /** Pay: grants the package as RepFlow's payment webhook does (entitlement `stripe_{checkout_id}`, idempotent). */
+  /** Pay: grants the package as RepFlow does when the processor reports the payment. */
   app.post("/checkout/:id", (c) => {
     const checkout = store.checkouts.get(c.req.param("id"));
     if (!checkout) return c.json({ detail: "Checkout not found" }, 404);
-    if (!checkout.paid) {
-      store.grant(checkout.client_id, checkout.package_id, { provider: "stripe", id: `stripe_${checkout.id}` });
-      checkout.paid = true;
-    }
+    store.pay(checkout);
     return c.redirect(withSession(checkout.success_url, checkout.id), 303);
   });
+
+  app.get("/portal", (c) => {
+    const back = c.req.query("return_url") ?? "/";
+    return c.html(html`<!doctype html>
+      <html lang="en">
+        <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Test billing page</title></head>
+        <body style="font-family: system-ui, sans-serif; max-width: 28rem; margin: 3rem auto; padding: 0 1rem">
+          <p>${store.location.name} · test billing page</p>
+          <h1>Change your card</h1>
+          <p>The payment processor's page opens here for a real studio.</p>
+          ${URL_PATTERN.test(back) ? html`<a href="${back}">Return</a>` : ""}
+        </body>
+      </html>`);
+  });
+
+  app.route("/", appConnections(store.location));
 
   app.get("/dev/outbox", (c) => c.json({ messages: store.outbox }));
 

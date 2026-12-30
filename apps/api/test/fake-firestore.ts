@@ -8,6 +8,7 @@ export function fakeFirestore(docs: Map<string, Data>) {
     id: path.split("/")[1]!,
     get: async () => snapshot(path),
     set: async (value: Data, options?: { merge?: boolean }) => void docs.set(path, options?.merge ? { ...docs.get(path), ...value } : value),
+    delete: async () => void docs.delete(path),
   });
   type Ref = ReturnType<typeof docRef>;
 

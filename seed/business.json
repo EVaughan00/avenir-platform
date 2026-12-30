@@ -8,10 +8,28 @@
     "email": "hello@template.test",
     "payments_connected": true
   },
+  "roles": [
+    {
+      "id": "owner",
+      "name": "Owner",
+      "permissions": ["inbox", "calls", "pipeline", "calendar", "marketing", "sales", "reports", "manage_clients", "manage_schedule", "manage_packages", "manage_payments", "manage_settings", "manage_staff", "manage_apps"]
+    },
+    {
+      "id": "manager",
+      "name": "Manager",
+      "permissions": ["inbox", "calls", "pipeline", "calendar", "marketing", "sales", "reports", "manage_clients", "manage_schedule", "manage_packages", "manage_payments", "manage_settings", "manage_staff"]
+    },
+    { "id": "assistant_coach", "name": "Assistant Coach", "permissions": ["inbox", "calendar"] }
+  ],
   "staff": [
+    { "user_id": "u_avery", "name": "Avery Admin", "email": "admin@template.test", "role": "owner", "availability": [] },
     {
       "user_id": "u_maya",
       "name": "Maya Chen",
+      "email": "maya@template.test",
+      "role": "manager",
+      "shown_to_clients": true,
+      "public_title": "Head Coach",
       "availability": [
         { "weekday": 1, "start_time": "10:00", "end_time": "12:00" },
         { "weekday": 1, "start_time": "13:00", "end_time": "14:00" },
@@ -22,6 +40,10 @@
     {
       "user_id": "u_sam",
       "name": "Sam Ortiz",
+      "email": "sam@template.test",
+      "role": "assistant_coach",
+      "shown_to_clients": true,
+      "public_title": "Assistant Coach",
       "availability": [
         { "weekday": 0, "start_time": "12:00", "end_time": "13:00" },
         { "weekday": 0, "start_time": "15:00", "end_time": "16:00" },
@@ -114,7 +136,8 @@
       "grants_offering_ids": ["off_strength", "off_mobility", "off_stretch"],
       "price_cents": 19900,
       "currency": "usd",
-      "price_display": "$199"
+      "price_display": "$199",
+      "payment_plan": { "installments": 2, "amount_cents": 10500 }
     },
     {
       "id": "pkg_unlimited_30",
@@ -143,13 +166,14 @@
     {
       "id": "pkg_monthly",
       "name": "Monthly Membership",
-      "description": "Every class, renewing monthly. Sign up at the front desk.",
+      "description": "Every class, renewing monthly.",
       "kind": "recurring",
       "recurring_interval": "month",
       "session_credits": null,
       "validity_days": null,
       "grants_all": true,
-      "price_cents": null,
+      "price_cents": 13900,
+      "currency": "usd",
       "price_display": "$139/month"
     }
   ],

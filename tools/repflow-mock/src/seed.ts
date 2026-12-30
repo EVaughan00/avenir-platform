@@ -4,10 +4,30 @@ import { fileURLToPath } from "node:url";
 /** `seed/business.json`, in RepFlow's own concepts. Weekdays are ISO, Monday = 0 to Sunday = 6, as in RepFlow. */
 export interface Seed {
   location: { id: string; name: string; slug: string; timezone: string; phone: string | null; email: string | null; payments_connected: boolean };
-  staff: { user_id: string; name: string; availability: { weekday: number; start_time: string; end_time: string }[] }[];
+  /** The location's own roles: named sets of RepFlow permissions. */
+  roles: SeedRole[];
+  staff: SeedStaff[];
   offerings: SeedOffering[];
   packages: SeedPackage[];
   clients: SeedClient[];
+}
+
+export interface SeedRole {
+  id: string;
+  name: string;
+  permissions: string[];
+}
+
+export interface SeedStaff {
+  user_id: string;
+  name: string;
+  email: string;
+  /** A role id. */
+  role: string;
+  status?: "active" | "inactive";
+  shown_to_clients?: boolean;
+  public_title?: string | null;
+  availability: { weekday: number; start_time: string; end_time: string }[];
 }
 
 export interface SeedOffering {
@@ -42,6 +62,7 @@ export interface SeedPackage {
   currency?: string;
   price_display?: string | null;
   purchase_url?: string | null;
+  payment_plan?: { installments: number; amount_cents: number } | null;
 }
 
 export interface SeedClient {
