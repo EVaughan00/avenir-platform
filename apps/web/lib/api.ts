@@ -15,12 +15,13 @@ export class ApiError extends Error {
 }
 
 /** Calls the API as the signed-in user. Errors arrive as `{ error: { code, message } }`. */
-export async function api<T>(path: string, { method = "GET", body }: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, { method = "GET", body, idempotencyKey }: { method?: string; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
   if (!apiBaseUrl) throw new ApiError(0, "no_api", "The API address is not configured.");
   const headers: Record<string, string> = {};
   const user = firebaseAuth().currentUser;
   if (user) headers.Authorization = `Bearer ${await user.getIdToken()}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   let res: Response;
   try {
     res = await fetch(apiBaseUrl + path, { method, headers, cache: "no-store", body: body === undefined ? undefined : JSON.stringify(body) });

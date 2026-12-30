@@ -1,11 +1,19 @@
-import type { Money, Offering } from "@/lib/types";
+import type { BillingInterval, Money, Offering, PaymentPlan } from "@/lib/types";
+
+/** Most currencies have two decimals, some (JPY) none. */
+export const currencyDecimals = (currency: string) => new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 
 export function money({ amount, currency }: Money): string {
-  // `amount` is in minor units; most currencies have two decimals, some (JPY) none.
-  const decimals = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  const decimals = currencyDecimals(currency);
   const value = amount / 10 ** decimals;
   return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: Number.isInteger(value) ? 0 : decimals }).format(value);
 }
+
+/** "$139 / month" for a membership, "$199" otherwise. */
+export const priceWithInterval = (price: Money, interval: BillingInterval | null) => (interval ? `${money(price)} / ${interval}` : money(price));
+
+/** "2 monthly payments of $105" */
+export const planTerms = (plan: PaymentPlan) => `${plan.installments} monthly payments of ${money(plan.amount)}`;
 
 export function time(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
@@ -65,7 +73,7 @@ export const offeringKind: Record<Offering["kind"], string> = {
 /** "10 sessions · valid 60 days", or "Unlimited sessions" and similar. */
 export function offeringTerms(o: Offering): string {
   const parts = [];
-  if (o.sessions != null) parts.push(`${o.sessions} ${o.sessions === 1 ? "session" : "sessions"}`);
+  if (o.sessions != null) parts.push(`${o.sessions} ${o.sessions === 1 ? "session" : "sessions"}${o.interval ? ` a ${o.interval}` : ""}`);
   else if (o.kind === "membership") parts.push("Unlimited sessions");
   if (o.durationDays != null) parts.push(`valid ${o.durationDays} days`);
   return parts.join(" · ");
