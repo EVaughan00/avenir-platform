@@ -1,7 +1,5 @@
 package com.example.templatestudio.feature.offerings
 
-import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,15 +23,16 @@ import com.example.templatestudio.LocalApp
 import com.example.templatestudio.core.net.Offering
 import com.example.templatestudio.core.ui.Format
 import com.example.templatestudio.core.ui.Loaded
+import com.example.templatestudio.core.ui.openPage
 import com.example.templatestudio.core.ui.rememberActionRunner
 import com.example.templatestudio.core.ui.rememberLoad
 
 /** What the studio sells. Buy opens the payment provider's hosted checkout in a Custom Tab. */
 @Composable
 fun OfferingsScreen(modifier: Modifier) {
-    val api = LocalApp.current.api
+    val app = LocalApp.current
     val context = LocalContext.current
-    val state = rememberLoad { api.offerings() }
+    val state = rememberLoad { app.api.offerings() }
     val actions = rememberActionRunner()
 
     Loaded(state) { offerings ->
@@ -42,10 +42,11 @@ fun OfferingsScreen(modifier: Modifier) {
         }
         LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(offerings, key = { it.id }) { offering ->
-                OfferingCard(offering, busy = actions.running == offering.id) {
+                OfferingCard(offering, busy = actions.running == offering.id) { installments ->
                     actions.run(offering.id) {
-                        val url = api.checkout(offering.id)
-                        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
+                        val checkout = app.api.checkout(offering.id, installments)
+                        app.checkoutId = checkout.checkoutId
+                        openPage(context, checkout.url)
                     }
                 }
             }
@@ -54,22 +55,25 @@ fun OfferingsScreen(modifier: Modifier) {
 }
 
 @Composable
-private fun OfferingCard(offering: Offering, busy: Boolean, onBuy: () -> Unit) {
+private fun OfferingCard(offering: Offering, busy: Boolean, onBuy: (installments: Boolean) -> Unit) {
     OutlinedCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(Format.label(offering.kind), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
             Text(offering.name, style = MaterialTheme.typography.titleMedium)
             offering.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             val terms = listOfNotNull(
-                offering.sessions?.let { if (it == 1) "1 session" else "$it sessions" },
+                offering.sessions?.let { (if (it == 1) "1 session" else "$it sessions") + offering.interval?.let { every -> " a $every" }.orEmpty() },
                 offering.durationDays?.let { "valid $it days" },
             ).joinToString(" · ")
             if (terms.isNotEmpty()) {
                 Text(terms, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(Format.money(offering.price), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Button(onClick = onBuy, enabled = !busy) { Text("Buy") }
+                Text(Format.price(offering), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Button(onClick = { onBuy(false) }, enabled = !busy) { Text(if (offering.interval == null) "Buy" else "Join") }
+            }
+            offering.paymentPlan?.let {
+                TextButton(onClick = { onBuy(true) }, enabled = !busy) { Text("Or ${it.installments} monthly payments of ${Format.money(it.amount)}") }
             }
         }
     }

@@ -55,9 +55,28 @@ final class AppModel {
         me = try await api.me()
     }
 
-    /// The API links an unverified email to an existing client only after verification, so until then `client` is nil.
+    /// Asks for the account again until RepFlow has granted the package a checkout paid for. False when it takes longer.
+    func waitForPackage(id: String) async throws -> Bool {
+        for attempt in 0..<10 {
+            if attempt > 0 { try await Task.sleep(for: .seconds(2)) }
+            try? await refreshMe()
+            if me?.client?.packages.contains(where: { $0.id == id }) == true { return true }
+        }
+        return false
+    }
+
+    func setRenews(_ package: ClientPackage, _ renews: Bool) async throws {
+        me = try await api.setRenews(packageId: package.id, renews)
+    }
+
+    func deleteAccount() async throws {
+        try await api.deleteAccount()
+        auth.signOut()
+    }
+
+    /// The email matches an existing client, so the API links it only after verification.
     var needsEmailVerification: Bool {
-        me?.client == nil && auth.user.map { $0.email != nil && !$0.isEmailVerified } ?? false
+        me?.role == "client" && me?.clientLink.status == "verify_email"
     }
 
     func checkEmailVerified() async throws {

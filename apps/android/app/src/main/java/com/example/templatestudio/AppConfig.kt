@@ -16,6 +16,9 @@ object AppConfig {
      */
     const val CHECKOUT_RETURN_URL = "com.example.templatestudio://checkout"
 
+    /** Where the provider's card page sends the browser when the client is done. */
+    const val CARD_RETURN_URL = "$CHECKOUT_RETURN_URL?card=done"
+
     /** Matches `--project demo-template-studio` in the repo's Firebase emulator setup. */
     const val EMULATOR_PROJECT_ID = "demo-template-studio"
     const val EMULATOR_AUTH_PORT = 9619

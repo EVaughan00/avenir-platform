@@ -1,5 +1,8 @@
 package com.example.templatestudio.core.ui
 
+import android.content.Context
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +84,11 @@ fun <T> Loaded(state: LoadState<T>, content: @Composable (T) -> Unit) {
         }
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
+}
+
+/** Opens the payment provider's page over the app. */
+fun openPage(context: Context, url: String) {
+    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
 }
 
 /** Runs one user action at a time (book, cancel, buy), showing failures in the snackbar. */

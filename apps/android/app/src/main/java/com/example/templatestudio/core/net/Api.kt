@@ -45,8 +45,21 @@ class Api(private val token: suspend () -> String?, baseUrl: String = AppConfig.
     }
 
     /** The hosted checkout page to open in a browser. After payment it redirects to [AppConfig.CHECKOUT_RETURN_URL]. */
-    suspend fun checkout(offeringId: String): String =
-        json.decodeFromString<CheckoutResponse>(call("POST", "v1", "checkout", body = json.encodeToString(CheckoutRequest(offeringId, AppConfig.CHECKOUT_RETURN_URL)))).url
+    suspend fun checkout(offeringId: String, installments: Boolean): Checkout =
+        json.decodeFromString(call("POST", "v1", "checkout", body = json.encodeToString(CheckoutRequest(offeringId, installments, AppConfig.CHECKOUT_RETURN_URL))))
+
+    /** Cancels a membership at the end of its paid period, or keeps it. */
+    suspend fun setRenews(packageId: String, renews: Boolean) {
+        call("PATCH", "v1", "me", "packages", packageId, body = json.encodeToString(RenewsRequest(renews)))
+    }
+
+    /** The provider's page for changing the card. It returns to [AppConfig.CARD_RETURN_URL]. */
+    suspend fun paymentPortal(): String =
+        json.decodeFromString<PaymentPortalResponse>(call("POST", "v1", "me", "payment-portal", body = json.encodeToString(PaymentPortalRequest(AppConfig.CARD_RETURN_URL)))).url
+
+    suspend fun deleteAccount() {
+        call("DELETE", "v1", "me")
+    }
 
     private suspend fun call(method: String, vararg path: String, body: String? = null): String {
         val url = base.newBuilder().apply { path.forEach(::addPathSegment) }.build()

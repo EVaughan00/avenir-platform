@@ -1,6 +1,7 @@
 package com.example.templatestudio.core.ui
 
 import com.example.templatestudio.core.net.Money
+import com.example.templatestudio.core.net.Offering
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.OffsetDateTime
@@ -36,6 +37,9 @@ object Format {
         return NumberFormat.getCurrencyInstance().apply { this.currency = currency }
             .format(BigDecimal.valueOf(money.amount, currency.defaultFractionDigits.coerceAtLeast(0)))
     }
+
+    /** "$139.00 / month" for a membership, "$199.00" otherwise. */
+    fun price(offering: Offering): String = money(offering.price) + offering.interval?.let { " / $it" }.orEmpty()
 
     /** "class_pack" → "Class pack" */
     fun label(code: String): String = code.replace('_', ' ').replaceFirstChar { it.uppercase() }
